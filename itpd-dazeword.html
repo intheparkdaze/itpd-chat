@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ITPD Daze Word</title>
+<!--
+  ITPD DAZE WORD (12/01, Stream Engineering) — IRLToolkit browser source, 1920x1080, main walking scenes only
+  (not ride/show scenes). Shows today's Daze Word for about 90 seconds when Michael's phone says so
+  (⚡ → 🗝 Daze Word: "Show now" or "Random time"). Quiet viewers enter it on the Daze Word form
+  within 24 hours to be counted for attendance (milestone giveaways) without chatting.
+  Baseline look: Broadcast UI/UX restyles. Keep the ids dw-root, dw-word, dw-where, dw-timer and the script.
+
+  Link:  itpd-dazeword.html#url=https://charming-worm-109173.upstash.io&tok=READ_ONLY_TOKEN
+         &where=Enter it at the link in the description   (optional: the line under the word)
+         &test   (shows a sample word every 20 s; no Upstash)
+  Reads Upstash itpd_dazeword_2026 every 3 s: { day, word, showAt (ms), dur (ms) }.
+-->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Trebuchet MS", system-ui, sans-serif; }
+  #dw-root { position: absolute; left: 50%; top: 9%; transform: translate(-50%, -30px); opacity: 0; transition: opacity .6s, transform .6s;
+             background: #FFF8E7; color: #2B2350; border: 6px solid #2B2350; border-radius: 22px; padding: 22px 46px 20px; text-align: center;
+             box-shadow: 0 10px 30px rgba(0,0,0,.35); min-width: 640px; }
+  #dw-root.on { opacity: 1; transform: translate(-50%, 0); }
+  .dw-k { font-size: 30px; letter-spacing: .12em; font-weight: 700; color: #7A3FB8; }
+  #dw-word { font-size: 96px; font-weight: 900; letter-spacing: .06em; line-height: 1.05; margin: 6px 0 4px; }
+  #dw-where { font-size: 28px; font-weight: 600; }
+  #dw-timer { height: 8px; background: #E7DFF7; border-radius: 4px; margin-top: 14px; overflow: hidden; }
+  #dw-timer i { display: block; height: 100%; width: 100%; background: #7A3FB8; transform-origin: left; }
+</style>
+</head>
+<body>
+<div id="dw-root" aria-live="polite">
+  <div class="dw-k">🗝 TODAY'S DAZE WORD</div>
+  <div id="dw-word"></div>
+  <div id="dw-where"></div>
+  <div id="dw-timer"><i></i></div>
+</div>
+<script>
+(() => {
+  const h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  const URL_ = (h.get("url") || "").replace(/\/+$/, ""), TOK = h.get("tok") || "", TEST = h.has("test");
+  const WHERE = h.get("where") || "Enter it on the Daze Word form (link in the description) to be counted 💛";
+  const $ = (id) => document.getElementById(id);
+  $("dw-where").textContent = WHERE;
+  let cur = null;
+  async function poll() {
+    if (TEST) { const t = Date.now(), base = t - (t % 20000); cur = { word: "CHURRO", showAt: base, dur: 12000 }; return; }
+    if (!URL_ || !TOK) return;
+    try {
+      const r = await fetch(URL_ + "/get/itpd_dazeword_2026", { headers: { Authorization: "Bearer " + TOK }, cache: "no-store" });
+      const j = await r.json(); cur = j.result ? JSON.parse(j.result) : null;
+    } catch (e) {}
+  }
+  function paint() {
+    const now = Date.now(), on = !!(cur && cur.word && cur.showAt && now >= cur.showAt && now < cur.showAt + (cur.dur || 90000));
+    $("dw-root").classList.toggle("on", on);
+    if (on) {
+      $("dw-word").textContent = String(cur.word).toUpperCase();
+      $("dw-timer").firstElementChild.style.transform = "scaleX(" + Math.max(0, 1 - (now - cur.showAt) / (cur.dur || 90000)) + ")";
+    }
+  }
+  poll(); setInterval(poll, 3000); setInterval(paint, 250);
+})();
+</script>
+</body>
+</html>

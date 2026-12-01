@@ -212,17 +212,6 @@
   .bit{position:fixed;top:-40px;font-size:40px;animation:fall linear forwards;pointer-events:none}
   @keyframes fall{to{transform:translateY(115vh) rotate(540deg);opacity:.9}}
   @media (prefers-reduced-motion:reduce){.bit{display:none}#party{transition:opacity .3s}#party .stamp{transition:none}}
-  /* Twitch milestone (Broadcast UI/UX, 11/11): same celebration card, in Twitch purple.
-     Switched on by a small script at the end whenever the stub reads "...TWITCH". */
-  #party.twitch{box-shadow:0 0 0 6px #9146FF,0 22px 60px rgba(0,0,0,.5)}
-  #party.twitch .stub{background:#6A2FD0}
-  #party.twitch .k{color:#7A3FF0}
-  #party.twitch .unit{color:#5B2BC4}
-  #party.twitch .rule{background:linear-gradient(90deg,#9146FF,#C9A8FF)}
-  #party.twitch .stamp{border-color:#7A3FF0;color:#7A3FF0}
-  /* Twitch follower bar: match the slim subscriber bar it docks under */
-  #twbar .tstub{background:#6A2FD0}
-  #twbar .t::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:#9146FF;margin-right:7px;vertical-align:1px}
 </style>
 </head>
 <body>
@@ -388,6 +377,25 @@
   }
 
   // A new like count arrives: update, beat the record once per stream, keep raising it after.
+  // 12/01 (mods: the count on screen was always 1 behind): YouTube's API like count runs a little
+  // behind the page. Social Stream Ninja reads the live page's count (the recorder saves it as
+  // itpd_chat_counters_2026 "youtube.likes"), so the higher of the two is shown, but only while that
+  // number is fresh (under 3 minutes) and close to the API's (at most 25 ahead), so a leftover number
+  // from another stream can never jump the counter or fire a goal.
+  var apiLikes = -1, ssnLikes = null;
+  function bestLikes(){
+    var s = ssnLikes && Date.now() - ssnLikes.ts < 180000 ? ssnLikes.v : -1;
+    return apiLikes >= 0 && s > apiLikes && s - apiLikes <= 25 ? s : apiLikes;
+  }
+  function pollSsnLikes(){
+    if (TEST || !URL_ || !TOK) return;
+    pipe([["HGET", "itpd_chat_counters_2026", "youtube.likes"]]).then(function(r){
+      var c = null; try { c = r[0] ? JSON.parse(r[0]) : null; } catch(e){}
+      if (!c || !(c.v >= 0)) return;
+      ssnLikes = { v:Number(c.v), ts:Number(c.ts) || 0 };
+      if (live.videoId && status !== "none"){ var b = bestLikes(); if (b > live.likes) onLikes(b); }
+    }).catch(function(){});
+  }
   function onLikes(likes){
     if (!record || !(likes >= 0)) return;
     live.likes = likes;
@@ -569,7 +577,7 @@
         if (goal && goal.lastVideo === v && goal.best > (goal.shownUpTo || 0) && queuedTier < goal.best){
           queuedTier = goal.best; celebrateGoal(Number(it.statistics && it.statistics.likeCount) || goal.best, goal.best);
         }
-        if (it.statistics && it.statistics.likeCount != null) onLikes(Number(it.statistics.likeCount));
+        if (it.statistics && it.statistics.likeCount != null){ apiLikes = Number(it.statistics.likeCount); onLikes(bestLikes()); }
         var cv = it.liveStreamingDetails && it.liveStreamingDetails.concurrentViewers;
         if (status === "live" && cv != null) onViewers(Number(cv)); else { viewers = null; held = null; paintViewers(); }
         runParty();
@@ -648,6 +656,7 @@
         return;
       }
       poll(); setInterval(poll, 20000);   // 11/08: likes checked every 20 s (was once a minute; mods saw the count lag)
+      pollSsnLikes(); setInterval(pollSsnLikes, 5000);
       pollSubs(); setInterval(pollSubs, SUBGOAL ? 30000 : 300000);
     }).catch(function(e){ console.warn("records start:", e.message); setTimeout(start, 15000); });
   }
@@ -808,17 +817,6 @@
     else { bar.style.top = "16px"; bar.style.right = "16px"; bar.style.width = ""; }
   }
   poll(); setInterval(poll, 30000); dock(); setInterval(dock, 500);
-})();
-</script>
-<script>
-/* Broadcast UI/UX, 2026-11-11: purple look for Twitch milestones. Watches the celebration
-   card's stub text (set by the shared showParty) and nothing else; changes no data. */
-(function(){
-  var party = document.getElementById("party"), stub = document.getElementById("pStub");
-  if (!party || !stub) return;
-  function theme(){ var tw = /TWITCH/i.test(stub.textContent || ""); if (party.classList.contains("twitch") !== tw) party.classList.toggle("twitch", tw); }
-  new MutationObserver(theme).observe(stub, { childList:true, characterData:true, subtree:true });
-  theme();
 })();
 </script>
 </body>

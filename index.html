@@ -45,6 +45,13 @@ button{font:inherit;color:inherit}
 .lamp.link.down b::before{background:var(--bad)}
 .lamp.link.up b::before{background:var(--ok)}
 .lamp.link.up{border-color:var(--ok)}
+.lamp.xp{flex:.8}
+/* 12/01: with 4+ platform lights the strip goes compact: tag and light only (age shows on long-press title) */
+.strip.many .lamp{padding:5px 4px;align-items:center}
+.strip.many .lamp span{display:none}
+.strip.many .lamp b{gap:4px;justify-content:center}
+.strip.many #lampLink{flex:1.3}
+.strip.many #lampLink span{display:block;font-size:.66rem}
 /* 11/03: platform lights use the same coloured tags as chat rows, to save space */
 .ptag{font-style:normal;font-weight:800;font-size:.72rem;padding:1px 5px;border-radius:4px;color:#fff;letter-spacing:.02em}
 .ptag.youtube{background:var(--yt)} .ptag.twitch{background:var(--tw)} .ptag.tiktok{background:var(--tt)} .ptag.facebook{background:var(--fb)} .ptag.instagram{background:var(--ig)}
@@ -243,6 +250,13 @@ button{font:inherit;color:inherit}
 #ctl .go{background:var(--ok);border-color:var(--ok);color:#fff}
 #ctl .stop{background:var(--bad);border-color:var(--bad);color:#fff}
 #ctl textarea,#ctl input[type=text],#ctl input[type=password]{width:100%;box-sizing:border-box}
+/* 12/01: 🗝 Daze Word */
+#dw{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:29}
+#dw.open{display:flex}
+#dw .card{max-height:90vh;overflow:auto}
+#dw h2{font-size:1.1rem;margin:0 0 4px}
+#dwWord{font-size:2.2rem;font-weight:800;letter-spacing:.06em;text-align:center;margin:8px 0;border:2px dashed var(--line);border-radius:12px;padding:8px}
+#dwStatus{text-align:center;margin-bottom:8px}
 /* 11/15: 🚶 World Showcase walk */
 #walk{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:29}
 #walk.open{display:flex}
@@ -270,6 +284,9 @@ button{font:inherit;color:inherit}
     <div class="lamp link down" id="lampLink"><b>Relay</b><span id="linkTxt">Not connected</span></div>
     <div class="lamp" id="lamp-youtube" title="YouTube"><b><i class="ptag youtube">YT</i></b><span>No chat yet</span></div>
     <div class="lamp" id="lamp-twitch" title="Twitch"><b><i class="ptag twitch">TW</i></b><span>No chat yet</span></div>
+    <div class="lamp xp" id="lamp-tiktok" title="TikTok" hidden><b><i class="ptag tiktok">TT</i></b><span>No chat yet</span></div>
+    <div class="lamp xp" id="lamp-facebook" title="Facebook" hidden><b><i class="ptag facebook">FB</i></b><span>No chat yet</span></div>
+    <div class="lamp xp" id="lamp-instagram" title="Instagram" hidden><b><i class="ptag instagram">IG</i></b><span>No chat yet</span></div>
     <button class="menu" id="openSettings" aria-label="Settings">⚙</button>
   </div>
   <div class="ticker" id="ticker" aria-label="Live counts"></div>
@@ -335,6 +352,20 @@ button{font:inherit;color:inherit}
   </div>
 </div>
 
+<div id="dw" role="dialog" aria-modal="true" aria-labelledby="dwTitle">
+  <div class="card">
+    <h2 id="dwTitle">&#x1F5DD; Daze Word</h2>
+    <div class="small">Once per stream a word shows on screen for 90 seconds. Quiet viewers enter it on the Daze Word form within 24 hours and are counted for attendance (giveaways) without chatting. The overlay must be in the scene that's on air.</div>
+    <div id="dwWord">&mdash;</div>
+    <div class="small" id="dwStatus">No word yet today.</div>
+    <button class="btn bigbtn" id="dwNew">New word</button>
+    <button class="btn primary bigbtn" id="dwNow">Show it now (90 s)</button>
+    <button class="btn bigbtn" id="dwAuto">Show at a random time in the next 2 hours</button>
+    <button class="btn bigbtn" id="dwStop">Cancel / hide</button>
+    <div class="small" id="dwStats" style="margin-top:8px"></div>
+    <button class="btn" id="dwClose" style="width:100%;margin-top:10px">Close</button>
+  </div>
+</div>
 <div id="walk" role="dialog" aria-modal="true" aria-labelledby="wkTitle">
   <div class="card">
     <h2 id="wkTitle">&#x1F6B6; World Showcase walk</h2>
@@ -499,6 +530,7 @@ button{font:inherit;color:inherit}
     <button class="btn" id="gdsBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F381; Gift Drive numbers</button>
     <button class="btn" id="driveBtn" style="display:none">&#x1F381; Holiday Gift Drive controls (retired)</button>
     <button class="btn" id="wkBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F6B6; World Showcase walk</button>
+    <button class="btn" id="dwBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F5DD; Daze Word</button>
     <button class="btn" id="bossBtn" style="width:100%;margin:0 0 10px;font-size:1.05rem">&#x2694;&#xFE0F; Boss Battle controls</button>
     <h2 id="quickTitle">Quick messages</h2>
     <div class="small" style="margin:4px 0 2px">Post to:
@@ -536,7 +568,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-11-25 (auto-mod shadow marks; bot never on the 👋 list; welcome back; Twitch wording; ingest colours)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-01b (🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -562,7 +594,7 @@ button{font:inherit;color:inherit}
     <label for="ytvidmanual">Live video link (only if it doesn’t find the stream)</label>
     <input type="text" id="ytvidmanual" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty to find it automatically">
     <h3>What to show</h3>
-    <input type="checkbox" id="showGifts" hidden>
+    <label class="check"><input type="checkbox" id="showGifts" checked> Show TikTok gifts in the chat list</label>
     <label class="check"><input type="checkbox" id="showGone" checked> Show deleted messages crossed out</label>
     <label class="check"><input type="checkbox" id="wake"> Keep the screen on while this page is open</label>
     <div class="row">
@@ -619,7 +651,7 @@ button{font:inherit;color:inherit}
 
   var ws = null, retry = 0, retryTimer = null, wantOpen = false;
   var downSince = null, lastPacket = 0, connectedOnce = false, hiddenAt = 0;
-  var lastByPlat = { youtube:0, twitch:0 };
+  var lastByPlat = { youtube:0, twitch:0, tiktok:0, facebook:0, instagram:0 };
   var counters = {};                // "youtube.viewers" -> {v, ts}
   var recorderSeen = 0;
   var seenKeys = new Set(), seenOrder = [];
@@ -648,8 +680,11 @@ button{font:inherit;color:inherit}
   // ---------- status strip + ticker ----------
   function paintLamps(){
     var now = Date.now();
-    ["youtube","twitch"].forEach(function(p){
+    // 12/01: TikTok, Facebook and Instagram lights appear once that platform's chat has arrived
+    // (so the strip stays roomy on days they aren't used)
+    ["youtube","twitch","tiktok","facebook","instagram"].forEach(function(p){
       var el = $("lamp-"+p), t = lastByPlat[p];
+      if (el.classList.contains("xp")) el.hidden = !t || now - t > 4 * 3600000;
       el.classList.remove("fresh","aging","stale");
       var vtxt = "";   // 11/07: viewer counts only in the counts row below, not repeated here
       if (!t){ el.querySelector("span").textContent = vtxt + "No chat yet"; return; }
@@ -657,6 +692,9 @@ button{font:inherit;color:inherit}
       el.querySelector("span").textContent = vtxt + "Last " + fmtAge(s);
       el.classList.add(s <= FRESH_S ? "fresh" : s <= AGING_S ? "aging" : "stale");
     });
+    var shown = ["tiktok","facebook","instagram"].filter(function(p){ return !$("lamp-"+p).hidden; }).length;
+    var strip = $("lampLink").parentNode; strip.classList.toggle("many", shown > 0);
+    ["youtube","twitch","tiktok","facebook","instagram"].forEach(function(p){ var el = $("lamp-"+p); el.title = el.title.split(" \u00b7 ")[0] + " \u00b7 " + el.querySelector("span").textContent; });
     var link = $("lampLink"), up = ws && ws.readyState === 1;
     link.classList.toggle("up", !!up); link.classList.toggle("down", !up);
     if (up) $("linkTxt").textContent = lastPacket ? "Connected, data " + fmtAge(Math.round((now-lastPacket)/1000)) : "Connected";
@@ -667,7 +705,7 @@ button{font:inherit;color:inherit}
   function paintTicker(){
     var t = $("ticker"), now = Date.now(), html = [];
     t.textContent = "";
-    var defs = [["youtube","YT"],["twitch","TW"]];
+    var defs = [["youtube","YT"],["twitch","TW"],["tiktok","TT"],["facebook","FB"],["instagram","IG"]];
     var labels = { viewers:"👁", likes:"👍", subs:"subs", followers:"followers" };
     var anyCount = false;
     defs.forEach(function(d){
@@ -700,9 +738,8 @@ button{font:inherit;color:inherit}
   }
   setInterval(paintLamps, 5000);
 
-  // 11/08: TikTok, Facebook and Instagram are dropped (Michael's decision); anything that
-  // still arrives from them is ignored everywhere on this page.
-  var DROPPED = { tiktok:1, facebook:1, instagram:1 };
+  // 11/08: TikTok, Facebook and Instagram were dropped; 12/01 (Michael): they're back.
+  var DROPPED = {};
   function setCounter(plat, kind, v, ts){
     if (DROPPED[plat]) return;
     if (typeof v !== "number" || !isFinite(v)) { v = parseInt(v, 10); if (!isFinite(v)) return; }
@@ -963,7 +1000,19 @@ button{font:inherit;color:inherit}
   function openActs(m, cls){
     var name = String(m.chatname || ""), h = handleOf(name);
     var canPost = !!(cfg("purl") && cfg("pkey")), canAlert = !!(cfg("wtok") && cfg("rurl"));
-    var pf = platOf(m) === "twitch" ? "twitch" : "youtube", where = pf === "twitch" ? "Twitch chat" : "YouTube chat";
+    var pfx = platOf(m);
+    if (pfx === "tiktok" || pfx === "facebook" || pfx === "instagram"){
+      // 12/01: no way to post into TikTok / Facebook / Instagram chat from this phone; say hi out loud
+      var pname = pfx === "tiktok" ? "TikTok" : pfx === "facebook" ? "Facebook" : "Instagram";
+      $("actsTitle").textContent = name + " (" + pname + ")";
+      $("actsList").textContent = "";
+      var lowx = name.trim().replace(/^@/, "").toLowerCase();
+      addAct("\u2705 Mark as welcomed", "Ticks them off the \ud83d\udc4b In chat today list (say hi out loud: replies can't be posted to " + pname + " from here)", !!lowx,
+        function(){ rosterTick(pfx + ":" + lowx, true, true).then(rosterRefresh); });
+      $("acts").classList.add("open");
+      return;
+    }
+    var pf = pfx === "twitch" ? "twitch" : "youtube", where = pf === "twitch" ? "Twitch chat" : "YouTube chat";
     $("actsTitle").textContent = name + (pf === "twitch" ? " (Twitch)" : "");
     $("actsList").textContent = "";
     addAct("\ud83d\udc4b Wave in " + where, "Posts: \ud83d\udc4b " + h + (canPost ? "" : " (add the Chat Poster in \u2699)"), canPost,
@@ -1180,6 +1229,9 @@ button{font:inherit;color:inherit}
          : b === "wait" ? "Built in: !wait = longest waits, !wait tron = one ride. Wording is fixed because Queue-Times' credit must be included."
          : b === "commands" ? "Built in: {list} = every command set to Everyone."
          : b === "modsonly" ? "Sent once per viewer per stream when they try a mods-only command. {name} = their handle."
+         : b === "dazeword" ? "Viewers type !dazeword to get the Daze Word form link. Paste the form's link into this message (the bot stays quiet until there's a link). {name} = their handle."
+         : b === "optout" ? "!optout: the viewer stops being counted for attendance (their days are deleted). {name} = their handle."
+         : b === "optin" ? "!optin: the viewer is counted for attendance again. {name} = their handle."
          : b === "welcome_back" ? "Posted when you tap a name and choose Welcome back (also ticks them off the In chat today list). {name} = their handle. Twitch version optional."
          : b === "subthanks" ? "Posted in chat as In The Park Daze whenever you send a NEW SUBSCRIBER alert from this phone. {name} = their handle. Empty = off."
          : b === "thx_support" ? "Posted by the Daze Bot for YouTube Super Chats, Super Stickers, Jewels and gifted memberships. {name} = their handle, {what} = what they sent. No amounts. Empty = off."
@@ -1234,7 +1286,9 @@ button{font:inherit;color:inherit}
     fetch(url + "/get/" + QUICK_KEY, { headers:H, cache:"no-store" }).then(function(r){ return r.json(); }).then(function(j){
       var cur = j.result ? JSON.parse(j.result) : null;
       if (cur && (cur.ver || 0) !== baseVer) throw new Error("someone else changed the list just now; reopen it and try again");
-      var next = { ver: baseVer + 1, v2: true, items: quick.items, updated: Date.now() };
+      // 12/01: keep everything else in the saved list (the Daze Bot's one-time flags). Dropping them made
+      // the bot re-apply Community's 11/21 wording, which brought back cleared texts.
+      var next = Object.assign({}, cur || quick || {}, { ver: baseVer + 1, v2: true, items: quick.items, updated: Date.now() });
       return fetch(url + "/set/" + QUICK_KEY, { method:"POST", headers:H, cache:"no-store", body:JSON.stringify(next) }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); quick = next; });
     }).then(function(){ quickEditing = false; paintQuick(); note("Quick messages saved (the Daze Bot picks them up within a minute).", "", Date.now()); })
       .catch(function(e){ tell("Quick messages not saved: " + e.message); });
@@ -1329,7 +1383,7 @@ button{font:inherit;color:inherit}
     function row(x){
       var l = document.createElement("label"); if (x.done) l.className = "done";
       var c = document.createElement("input"); c.type = "checkbox"; c.checked = x.done;
-      var tag = document.createElement("i"); tag.className = "ptag " + x.p; tag.textContent = x.p === "twitch" ? "TW" : "YT";
+      var tag = document.createElement("i"); tag.className = "ptag " + x.p; tag.textContent = ({ twitch:"TW", tiktok:"TT", facebook:"FB", instagram:"IG" })[x.p] || "YT";
       var nm = document.createElement("span"); nm.className = "rn"; nm.textContent = x.n;
       var when = document.createElement("small"); when.textContent = x.t ? new Date(x.t).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }) : "";
       c.addEventListener("change", function(){ x.done = c.checked; rosterTick(x.k, c.checked); rosterPaint(people); });
@@ -1348,7 +1402,7 @@ button{font:inherit;color:inherit}
   }
   // chats this page sees are added too (only once each per day)
   function rosterNote(m){
-    var plat = platOf(m); if (plat !== "youtube" && plat !== "twitch") return;
+    var plat = platOf(m); if (!/^(youtube|twitch|tiktok|facebook|instagram)$/.test(plat)) return;
     var n = String(m.chatname || "").trim(), low = n.replace(/^@/, "").toLowerCase();
     if (!n || ROSTER_SELF[low] || isSelfName(n)) return;
     var day = streamDay(), k = plat + ":" + low;
@@ -2124,7 +2178,7 @@ button{font:inherit;color:inherit}
     who.appendChild(pl);
     var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = m.chatname || ""; who.appendChild(nm);
     var maybeSub = plat === "youtube" && cls.kind === "chat" && couldBeSubber(m) && SUB_RX.test(plainText(m));
-    if ((plat === "youtube" || plat === "twitch") && m.chatname){
+    if (/^(youtube|twitch|tiktok|facebook|instagram)$/.test(plat) && m.chatname){
       nm.classList.add("tap");
       nm.addEventListener("click", function(){ openActs(m, cls); });
     }
@@ -2429,7 +2483,7 @@ button{font:inherit;color:inherit}
   }
   bindCheck("wake", "wake", false, function(on){ if (on) requestWake(); else releaseWake(); });
   bindCheck("showGone", "showgone", true, function(on){ logEl.querySelectorAll(".msg.gone").forEach(function(n){ n.style.display = on ? "" : "none"; }); });
-  bindCheck("showGifts", "showgifts", false);
+  bindCheck("showGifts", "showgifts", true);
 
   // ---------- 11/15: 🎬 STREAM CONTROLS for IRLToolkit's Cloud OBS ----------
   // Two ways in: (1) obs-websocket v5 (IRLToolkit gives access on request): live scene list,
@@ -2915,6 +2969,74 @@ button{font:inherit;color:inherit}
   // a reload or a phone restart mid-walk picks the tracking straight back up
   if (WK.s && WK.s.active && store.get("itpd_phonechat_walktrack") === "1") wkStartTracking();
   wkPaint();
+
+  // 12/01: 🗝 DAZE WORD. Writes Upstash itpd_dazeword_2026 { day, word, showAt, dur } (the overlay
+  // shows it) and itpd_dazeword_days_2026[day] (the Daze Word form script checks entries against it).
+  // Random time: if this phone is connected to IRLToolkit and a ride/show/BRB/offline scene is on air
+  // when it's due, it waits 10 minutes and tries again.
+  var DW_WORDS = ["CHURRO","DOLEWHIP","MONORAIL","FIREWORKS","CASTLE","POPCORN","BALLOON","TEACUP","CAROUSEL","PRETZEL","SKYLINER","FERRYBOAT","LANTERN","PASSPORT","COMPASS","PARADE","SPARKLER","GINGERBREAD","SNOWGLOBE","TINSEL","ORNAMENT","SLEIGH","MITTENS","COCOA","PEPPERMINT","WREATH","GARLAND","STARLIGHT","MOONBEAM","SUNSHINE","RAINBOW","SEASHELL","LAGOON","GEYSER","VOLCANO","GLACIER","CANYON","MEADOW","WILLOW","BAMBOO","LOTUS","ORCHID","SUNFLOWER","PINECONE","ACORN","MAPLE","COCONUT","PINEAPPLE","MANGO","WAFFLE","PANCAKE","CUPCAKE","SPRINKLES","MARSHMALLOW","CARAMEL","BUTTERSCOTCH","PEANUT","PICKLE","MUFFIN","BISCUIT","TURKEYLEG","CORNDOG","NACHOS","LEMONADE","SNOWCONE","ICECREAM","GELATO","CROISSANT","BEIGNET","FUNNELCAKE","ROCKET","COMET","GALAXY","PLANET","ASTEROID","TELESCOPE","LIGHTHOUSE","ANCHOR","TREASURE","PARROT","DOLPHIN","PENGUIN","FLAMINGO","TOUCAN","GIRAFFE","ZEBRA","ELEPHANT","TORTOISE","OTTER","KOALA","PANDA","HEDGEHOG","BUTTERFLY","DRAGONFLY","FIREFLY","LADYBUG","BUMBLEBEE","CRICKET","FROG","SEAHORSE","STARFISH","JELLYFISH","OCTOPUS","WHALE","LANYARD","PINTRADE","AUTOGRAPH","MAPSTAND","TURNSTILE","ROPEDROP","FASTLANE","GONDOLA","TRAMCAR","STEAMTRAIN","PADDLEBOAT","WATERFALL","TREEHOUSE","HAMMOCK","PICNIC","KITE","PINWHEEL","BUBBLES","CONFETTI","STREAMER","TRUMPET","DRUMROLL","BANJO","UKULELE","WHISTLE","JINGLE","GIGGLE","WIGGLE","SNUGGLE","DAYDREAM","WANDER","VOYAGE","JOURNEY","GETAWAY","SUNSET","SUNRISE","TWINKLE","SHIMMER","SPARKLE","GLIMMER"];
+  var dw = null;
+  function dwDay(){ return new Intl.DateTimeFormat("en-CA", { timeZone:"America/New_York", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date(Date.now() - 4 * 3600000)); }
+  function dwPick(){ var w = DW_WORDS[Math.floor(Math.random() * DW_WORDS.length)]; return dw && dw.word === w ? dwPick() : w; }
+  function dwSave(d){
+    var url = cfg("rurl").replace(/\/+$/,""), tok = cfg("wtok");
+    if (!url || !tok){ tell("The Daze Word needs the Upstash URL and the alerts token in \u2699."); return Promise.reject(new Error("no token")); }
+    dw = d;
+    var cmds = [["SET","itpd_dazeword_2026",JSON.stringify(d)]];
+    if (d.showAt) cmds.push(["HSET","itpd_dazeword_days_2026",d.day,JSON.stringify({ word:d.word, showAt:d.showAt })], ["EXPIRE","itpd_dazeword_days_2026","1209600"]);
+    else cmds.push(["HDEL","itpd_dazeword_days_2026",d.day]);
+    return fetch(url + "/pipeline", { method:"POST", headers:{ Authorization:"Bearer " + tok, "Content-Type":"application/json" }, cache:"no-store", body:JSON.stringify(cmds) })
+      .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); dwPaint(); });
+  }
+  function dwLoad(){
+    if (!cfg("rurl") || !cfg("rtok")) return Promise.resolve();
+    return Promise.all([upstash("/get/itpd_dazeword_2026"), upstash("/hgetall/itpd_dazeword_stats_2026").catch(function(){ return null; })]).then(function(r){
+      try { dw = r[0] ? JSON.parse(r[0]) : null; } catch(e){ dw = null; }
+      if (dw && dw.day !== dwDay()) dw = null;                               // yesterday's word doesn't carry over
+      var st = hashToObj(r[1] || []), d = dwDay();
+      $("dwStats").textContent = "Form entries counted today: " + (st[d + ":ok"] || 0) + (st[d + ":wrong"] ? " \u00b7 wrong word: " + st[d + ":wrong"] : "");
+      dwPaint();
+    }).catch(function(){});
+  }
+  function dwPaint(){
+    var now = Date.now();
+    $("dwWord").textContent = dw && dw.word ? dw.word : "\u2014";
+    var t = "No word yet today. Tap New word.";
+    if (dw && dw.word){
+      if (!dw.showAt) t = "Ready. Not scheduled.";
+      else if (now < dw.showAt) t = "Shows at " + clock(new Date(dw.showAt)) + (dw.auto ? " (random time; waits if a ride/show/BRB scene is on air)" : "");
+      else if (now < dw.showAt + dw.dur) t = "ON SCREEN NOW (" + Math.ceil((dw.showAt + dw.dur - now) / 1000) + " s left)";
+      else t = "Shown at " + clock(new Date(dw.showAt)) + ". The form takes it until " + clock(new Date(dw.showAt + 24 * 3600000)) + " tomorrow.";
+    }
+    $("dwStatus").textContent = t;
+    $("dwNow").disabled = $("dwAuto").disabled = !(dw && dw.word);
+  }
+  $("dwBtn").addEventListener("click", function(){ closeQuick(); $("dw").classList.add("open"); dwLoad(); });
+  $("dwClose").addEventListener("click", function(){ $("dw").classList.remove("open"); });
+  $("dwNew").addEventListener("click", function(){
+    if (dw && dw.showAt && Date.now() >= dw.showAt){ compose("Today's word was already shown. Pick a new one? (Entries for the old word still count for 24 hours.)", null, "New word", function(){ dwSave({ day:dwDay(), word:dwPick(), showAt:0, dur:90000, setAt:Date.now() }).catch(function(){}); }); return; }
+    dwSave({ day:dwDay(), word:dwPick(), showAt:0, dur:90000, setAt:Date.now() }).catch(function(){});
+  });
+  $("dwNow").addEventListener("click", function(){ dwSave(Object.assign({}, dw, { day:dwDay(), showAt:Date.now(), dur:90000, auto:false })).then(function(){ note("\ud83d\udddd Daze Word on screen for 90 s: " + dw.word, "", Date.now()); }).catch(function(){}); });
+  $("dwAuto").addEventListener("click", function(){
+    var at = Date.now() + (10 + Math.floor(Math.random() * 110)) * 60000;          // 10 to 120 minutes from now
+    dwSave(Object.assign({}, dw, { day:dwDay(), showAt:at, dur:90000, auto:true })).catch(function(){});
+  });
+  $("dwStop").addEventListener("click", function(){
+    if (!dw) return;
+    // already shown: just take it off screen (entries for it still count); not shown yet: cancel
+    if (dw.showAt && Date.now() >= dw.showAt) dwSave(Object.assign({}, dw, { dur: Math.max(1000, Date.now() - dw.showAt), auto:false })).catch(function(){});
+    else dwSave(Object.assign({}, dw, { showAt:0, auto:false })).catch(function(){});
+  });
+  setInterval(function(){
+    if ($("dw").classList.contains("open")) dwPaint();
+    // random time falling on a ride/show/BRB/offline scene: wait 10 minutes
+    if (dw && dw.auto && dw.showAt && Date.now() >= dw.showAt - 20000 && Date.now() < dw.showAt && typeof ctl !== "undefined" && ctl.ready && ctl.cur &&
+        /show|ride|brb|offline|low.?bitrate|starting|ending|commercial/i.test(ctl.cur)){
+      dwSave(Object.assign({}, dw, { showAt: dw.showAt + 10 * 60000 })).then(function(){ note("\ud83d\udddd Daze Word moved 10 minutes later (" + ctl.cur + " is on air).", "", Date.now()); }).catch(function(){});
+    }
+  }, 5000);
+  setTimeout(dwLoad, 2500);
 
   // 11/25: Daze Bot auto-moderation marks (shadow mode: it only says what it WOULD do).
   // The bot writes Upstash itpd_automod_recent_2026; this phone tags the messages in the chat list.
