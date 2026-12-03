@@ -531,6 +531,15 @@ button{font:inherit;color:inherit}
     <button class="btn" id="driveBtn" style="display:none">&#x1F381; Holiday Gift Drive controls (retired)</button>
     <button class="btn" id="wkBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F6B6; World Showcase walk</button>
     <button class="btn" id="dwBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F5DD; Daze Word</button>
+    <div id="popBox" style="border:2px solid var(--line);border-radius:12px;padding:8px;margin:0 0 10px">
+      <div class="small" style="margin-bottom:6px"><b>&#x1FA67; On-screen pop-ups</b> <span id="popState"></span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn" id="popSoc">Show socials now</button>
+        <button class="btn" id="popDrive">Show drive now</button>
+        <button class="btn" id="popPin">Pin drive window: OFF</button>
+        <button class="btn" id="popPause">Pause all pop-ups: OFF</button>
+      </div>
+    </div>
     <button class="btn" id="bossBtn" style="width:100%;margin:0 0 10px;font-size:1.05rem">&#x2694;&#xFE0F; Boss Battle controls</button>
     <h2 id="quickTitle">Quick messages</h2>
     <div class="small" style="margin:4px 0 2px">Post to:
@@ -568,7 +577,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-01b (🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-03 (🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -1229,6 +1238,8 @@ button{font:inherit;color:inherit}
          : b === "wait" ? "Built in: !wait = longest waits, !wait tron = one ride. Wording is fixed because Queue-Times' credit must be included."
          : b === "commands" ? "Built in: {list} = every command set to Everyone."
          : b === "modsonly" ? "Sent once per viewer per stream when they try a mods-only command. {name} = their handle."
+         : b === "goals" ? "!goals: everyone. {stats} = subscribers (and how many to the next 100), likes this stream (to the next goal), Twitch follows, Gift Drive total (while the drive is on stream). Once a minute."
+         : b === "celebrate" ? "Posted by the Daze Bot when a celebration shows on screen (subscribers every 100, like goals, viewers). {list} = what showed, merged if several land within a minute. Empty = no chat line."
          : b === "dazeword" ? "Viewers type !dazeword to get the Daze Word form link. Paste the form's link into this message (the bot stays quiet until there's a link). {name} = their handle."
          : b === "optout" ? "!optout: the viewer stops being counted for attendance (their days are deleted). {name} = their handle."
          : b === "optin" ? "!optin: the viewer is counted for attendance again. {name} = their handle."
@@ -2562,7 +2573,7 @@ button{font:inherit;color:inherit}
     if (!ctl.ready) return;
     Promise.all([ctlReq("GetSceneList"), ctlReq("GetInputList")]).then(function(r){
       ctl.scenes = (r[0].scenes || []).slice().sort(function(a, b){ return b.sceneIndex - a.sceneIndex; }).map(function(s){ return s.sceneName; });
-      ctl.cur = r[0].currentProgramSceneName || ctl.cur;
+      ctl.cur = r[0].currentProgramSceneName || ctl.cur; popScene(ctl.cur);
       var f = String(ctlCfg("ingf", "ingest")).toLowerCase().trim();
       ctl.inputs = (r[1].inputs || []).map(function(i){ return i.inputName; }).filter(function(n){ return !f || n.toLowerCase().indexOf(f) >= 0; });
       return Promise.all(ctl.inputs.map(function(n){ return ctlReq("GetInputMute", { inputName:n }).then(function(x){ ctl.mute[n] = x.inputMuted; }, function(){ ctl.mute[n] = null; }); }));
@@ -2690,7 +2701,7 @@ button{font:inherit;color:inherit}
   // 11/21: switching to the Show/Ride scene asks "Which ride?"; switching back clears the ride
   // (not when IRLToolkit drops to a low-bitrate / offline / BRB scene mid-ride)
   var RIDE_SCENE = /show|ride/i, KEEP_RIDE = /low.?bitrate|offline|brb/i;
-  function ctlSetCur(n){ var p = ctl.cur; if (p === n) return; ctl.cur = n; if (p) ctlSceneHook(p, n); }
+  function ctlSetCur(n){ var p = ctl.cur; if (p === n) return; ctl.cur = n; popScene(n); if (p) ctlSceneHook(p, n); }
   function ctlSceneHook(prev, next){
     var isRide = RIDE_SCENE.test(next);
     if (isRide) { if (!ctl.rideOn) rideAsk(); ctl.rideOn = true; }          // a ride starts
@@ -2969,6 +2980,37 @@ button{font:inherit;color:inherit}
   // a reload or a phone restart mid-walk picks the tracking straight back up
   if (WK.s && WK.s.active && store.get("itpd_phonechat_walktrack") === "1") wkStartTracking();
   wkPaint();
+
+  // 12/3: ON-SCREEN POP-UPS (itpd-popups.html). Buttons write Upstash itpd_popups_ctl_2026
+  // { paused, pin, socialsSeq, driveSeq }; the on-air scene goes to itpd_scene_2026 whenever this phone
+  // sees it change (so pop-ups, alerts and the records card wait during ride/show scenes).
+  var pop = { paused:false, pin:false, socialsSeq:0, driveSeq:0 };
+  function popWrite(cmds){
+    var url = cfg("rurl").replace(/\/+$/,""), tok = cfg("wtok");
+    if (!url || !tok) return Promise.reject(new Error("Add the Upstash URL and the alerts token in \u2699."));
+    return fetch(url + "/pipeline", { method:"POST", headers:{ Authorization:"Bearer " + tok, "Content-Type":"application/json" }, cache:"no-store", body:JSON.stringify(cmds) })
+      .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); });
+  }
+  function popScene(n){ if (n) popWrite([["SET","itpd_scene_2026",JSON.stringify({ scene:n, at:Date.now() })]]).catch(function(){}); }
+  function popPaint(){
+    $("popPin").textContent = "Pin drive window: " + (pop.pin ? "ON" : "OFF"); $("popPin").classList.toggle("primary", pop.pin);
+    $("popPause").textContent = "Pause all pop-ups: " + (pop.paused ? "ON" : "OFF"); $("popPause").classList.toggle("primary", pop.paused);
+    $("popState").textContent = pop.paused ? "\u00b7 PAUSED (nothing pops up)" : "";
+  }
+  function popLoad(){
+    if (!cfg("rurl") || !cfg("rtok")) return;
+    upstash("/get/itpd_popups_ctl_2026").then(function(v){ try { var c = JSON.parse(v || "null"); if (c) pop = Object.assign(pop, c); } catch(e){} popPaint(); }).catch(function(){});
+  }
+  function popSave(change, msg){
+    var next = Object.assign({}, pop, change, { at:Date.now() });
+    popWrite([["SET","itpd_popups_ctl_2026",JSON.stringify(next)]]).then(function(){ pop = next; popPaint(); if (msg) note(msg, "", Date.now()); }).catch(function(e){ tell("Pop-ups: " + e.message); });
+  }
+  $("popSoc").addEventListener("click", function(){ popSave({ socialsSeq:(pop.socialsSeq || 0) + 1 }, "Socials pop-up asked for (shows when nothing else is up)."); });
+  $("popDrive").addEventListener("click", function(){ popSave({ driveSeq:(pop.driveSeq || 0) + 1 }, "Gift Drive window asked for (20 s; only while the drive's On stream switch is ON)."); });
+  $("popPin").addEventListener("click", function(){ popSave({ pin:!pop.pin }, pop.pin ? "Gift Drive window unpinned." : "Gift Drive window pinned: it stays up until you switch this off (it still hides in ride/show scenes)."); });
+  $("popPause").addEventListener("click", function(){ popSave({ paused:!pop.paused }, pop.paused ? "Pop-ups back on (anything waiting plays now)." : "All pop-ups paused: nothing pops up (they wait) until you switch this off."); });
+  $("quickBtn").addEventListener("click", popLoad);
+  setTimeout(popLoad, 2000);
 
   // 12/01: 🗝 DAZE WORD. Writes Upstash itpd_dazeword_2026 { day, word, showAt, dur } (the overlay
   // shows it) and itpd_dazeword_days_2026[day] (the Daze Word form script checks entries against it).

@@ -340,15 +340,58 @@
 
   // Celebrations wait in line (goal, then record) and only play once the stream
   // is actually live, not on the waiting page before it starts.
+  // ---- 12/3 POP-UP GATE (Stream Engineering): the top-centre spot is shared by the alerts, the
+  // records overlay's NEW RECORD card and the pop-up overlay's celebrations. Before showing, wait
+  // until (1) no ride/show/BRB/offline scene is on air (OBS tells this page when its scene isn't on
+  // air; the phone also writes the on-air scene to itpd_scene_2026), (2) the phone's "Pause all
+  // pop-ups" is off, and (3) a short Upstash lock (itpd_popup_slot_2026) is free. If Upstash can't
+  // be reached, the card shows anyway rather than being lost.
+  function makePopGate(base, tok, who){
+    var g = { obsActive: true, scene: "", paused: false };
+    var RX = /show|ride|concert|brb|offline|low.?bitrate|starting|ending|commercial/i;
+    addEventListener("obsSourceActiveChanged", function(e){ g.obsActive = !!(e.detail && e.detail.active); });
+    function up(cmds){
+      return fetch(base + "/pipeline", { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(cmds) })
+        .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function(r){ return r.map(function(x){ return x.result; }); });
+    }
+    function refresh(){
+      if (!base || !tok) return;
+      up([["GET", "itpd_scene_2026"], ["GET", "itpd_popups_ctl_2026"]]).then(function(r){
+        var s = null, c = null; try { s = JSON.parse(r[0] || "null"); c = JSON.parse(r[1] || "null"); } catch (e) {}
+        g.scene = s && Date.now() - (s.at || 0) < 12 * 3600000 ? String(s.scene || "") : "";
+        g.paused = !!(c && c.paused);
+      }).catch(function(){});
+    }
+    refresh(); setInterval(refresh, 3000);
+    g.held = function(){ return !g.obsActive || g.paused || RX.test(g.scene); };
+    g.acquire = function(ms){
+      return new Promise(function(res){
+        (function tryIt(){
+          if (g.held()) return setTimeout(tryIt, 1000);
+          if (!base || !tok) return res();
+          up([["SET", "itpd_popup_slot_2026", who + ":" + Date.now(), "NX", "PX", String(ms + 1200)]])
+            .then(function(r){ if (r[0] === "OK") res(); else setTimeout(tryIt, 1000); })
+            .catch(function(){ res(); });
+        })();
+      });
+    };
+    return g;
+  }
+  var popGate = TEST ? null : makePopGate(URL_, TOK, "records");
   var partyQueue = [], partyBusy = false;
   function queueParty(c){ partyQueue.push(c); runParty(); }
   function runParty(){
     if (partyBusy || !partyQueue.length || (status !== "live" && !TEST)) return;
     partyBusy = true;
-    var c = partyQueue.shift();
-    showParty(c);
-    if (c.goal && goal && c.goal > (goal.shownUpTo || 0)){ goal.shownUpTo = c.goal; setJSON(GOAL_KEY, goal).catch(function(){}); }
-    setTimeout(function(){ partyBusy = false; runParty(); }, 10500);
+    // 12/3: wait for the shared top-centre spot (and never during a ride/show scene)
+    (popGate ? popGate.acquire(9500) : Promise.resolve()).then(function(){
+      var c = partyQueue.shift();
+      if (!c){ partyBusy = false; return; }
+      showParty(c);
+      if (c.goal && goal && c.goal > (goal.shownUpTo || 0)){ goal.shownUpTo = c.goal; setJSON(GOAL_KEY, goal).catch(function(){}); }
+      setTimeout(function(){ partyBusy = false; runParty(); }, 10500);
+    });
   }
   function celebrate(likes, old){
     queueParty({ stub:"ITPD RECORD", k:"NEW RECORD!", big:likes, sub:"The most ever in a stream! Thank you, Daze crew!",
@@ -356,6 +399,8 @@
   }
   function streakOf(t){ return t > 0 && goal && goal.streaks ? (goal.streaks[String(t)] || 0) : 0; }
   function celebrateGoal(likes, tier){
+    // 12/3: &nogoalcard = no like-goal card (the pop-up overlay's celebration pill covers like goals)
+    if (H.has("nogoalcard")){ if (goal && tier > (goal.shownUpTo || 0)){ goal.shownUpTo = tier; setJSON(GOAL_KEY, goal).catch(function(){}); } return; }
     var n = streakOf(tier);
     queueParty({ goal:tier, stub:"ITPD LIKE GOAL", k:tier + " LIKES!", big:likes,
                  sub: n > 1 ? "That's " + n + " streams in a row at " + tier + "+! Thank you, Daze crew!" : "We hit " + tier + " likes! Thank you, Daze crew!",
@@ -428,6 +473,8 @@
   function onViewers(n){
     if (!vrecord || !(n >= 0)) return;
     viewers = n;
+    // 12/3: the pop-up overlay celebrates viewers crossing 50, 100, 150... from these
+    live.viewers = n; live.vAt = Date.now(); live.status = status; setJSON(LIVE_KEY, live).catch(function(){});
     var level = held !== null ? Math.min(held, n) : -1;   // the level held across both checks
     held = n;
     if (level > vrecord.value){
@@ -577,6 +624,7 @@
         if (goal && goal.lastVideo === v && goal.best > (goal.shownUpTo || 0) && queuedTier < goal.best){
           queuedTier = goal.best; celebrateGoal(Number(it.statistics && it.statistics.likeCount) || goal.best, goal.best);
         }
+        if (live.status !== status){ live.status = status; }
         if (it.statistics && it.statistics.likeCount != null){ apiLikes = Number(it.statistics.likeCount); onLikes(bestLikes()); }
         var cv = it.liveStreamingDetails && it.liveStreamingDetails.concurrentViewers;
         if (status === "live" && cv != null) onViewers(Number(cv)); else { viewers = null; held = null; paintViewers(); }

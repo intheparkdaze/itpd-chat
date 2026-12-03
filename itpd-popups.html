@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ITPD pop-ups</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  ITPD POP-UPS (Stream Engineering, 12/3; look by Broadcast UI/UX: itpd-cleanup-mockup.html,
+  spec specialists/specs/onscreen-cleanup-uiux-handoff.md). IRLToolkit browser source, 1920x1080,
+  in the MAIN WALKING SCENES ONLY. Replaces the always-on panels (likes record, subs bar, Twitch
+  follows bar, time/temp, big Gift Drive panel). The park ticket stays as it is.
+
+  WHAT IT SHOWS (one pop-up at a time, from one queue)
+   - Celebration pill, top-centre, 7 s: subscribers every 100, like goals for the stream
+     (50, 100, then every 100), viewers watching crossing 50, 100, 150... upward (held for two
+     readings so a spike can't fire it). Counts upward only: no records, comparisons or streaks.
+   - Socials card, bottom-right, 10 s, at a random time every 20-30 minutes; skipped if a
+     celebration played in the last 2 minutes.
+   - Gift Drive window, top-right, 20 s, its own slot (can share the screen with the others):
+     when the Daze Bot sees !drive or !give (at most once a minute), when Michael saves a new
+     total on the phone, every ~20 minutes as a reminder (through the queue), or pinned from
+     the phone. Only while the phone's Gift Drive "On stream" switch is ON.
+  HELD: nothing shows while a ride/show (or BRB/offline/starting/ending) scene is on air: OBS tells
+  this page when its scene isn't on air, and the phone writes the on-air scene to Upstash
+  (itpd_scene_2026). Anything due waits and plays after. The phone's "Pause all pop-ups" holds
+  everything too. The top-centre spot is shared with the alerts and the records overlay's NEW
+  RECORD card through a short Upstash lock (itpd_popup_slot_2026), so only one shows at a time.
+
+  LINK (settings after the #)
+    itpd-popups.html#url=https://charming-worm-109173.upstash.io&tok=READ_WRITE_TOKEN
+      &key=YOUTUBE_API_KEY&chan=@InTheParkDaze   (only for the subscriber count when YouTube
+                                                  Studio's exact count isn't being saved)
+      &test       plays every pop-up in turn with sample numbers (writes nothing)
+      &nosocials  &nodrive  &nocele              switch a part off
+      &debug      small status line (held? why? queue length)
+  READS   itpd_records_live_2026 (likes + viewers from the records overlay), itpd_subs_live_2026
+          (exact subs from the Studio script), itpd_drive_static_2026 (drive total + On stream),
+          itpd_popups_ctl_2026 (phone: paused, pin, show-now), itpd_popups_drive_req_2026 (Daze Bot:
+          !drive / !give), itpd_scene_2026 (phone: on-air scene)
+  WRITES  itpd_popups_state_2026 (what's been celebrated, so a reload never repeats one),
+          itpd_celebrations_2026 (each celebration as it SHOWS, for the Daze Bot's chat line),
+          itpd_popup_slot_2026 (the shared top-centre lock)
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#FFFBF3;--ink:#17152A;--navy:#22306B;--muted:#5E5A73;--gold:#FFD34E;--goldDeep:#B07A00;--red:#B3202D;--rule:#E2D9C6}
+html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hidden;font-family:"Baloo 2",sans-serif;color:var(--ink)}
+.card{position:fixed;display:flex;background:var(--paper);border-radius:18px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.42)}
+
+/* ---------- Gift Drive window: vertical, top-right corner ---------- */
+#drive{right:40px;top:40px;width:250px;flex-direction:column;border-radius:16px;box-shadow:0 0 0 3px var(--red),0 10px 28px rgba(0,0,0,.42);
+  opacity:0;transform:translateX(60px);transition:opacity .4s,transform .4s;pointer-events:none}
+#drive.on{opacity:1;transform:none;transition:opacity .5s,transform .5s cubic-bezier(.2,.9,.3,1.1)}
+#drive .hd{display:flex;align-items:center;gap:10px;background:var(--red);color:#fff;font:500 20px/1 "DM Mono",monospace;letter-spacing:.18em;padding:12px 16px}
+#drive .hd svg{width:30px;height:30px}
+#drive .bd{padding:14px 18px 12px}
+#drive .lab{font:500 17px/1.2 "DM Mono",monospace;letter-spacing:.1em;color:var(--muted)}
+#drive .amt{font-weight:800;font-size:60px;line-height:1;margin-top:6px;font-variant-numeric:tabular-nums}
+#drive .rule{height:6px;width:70px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--gold) 0 14px,transparent 14px 19px);margin:12px 0 10px}
+#drive .for{font-weight:700;font-size:24px;line-height:1.15;color:var(--navy)}
+#drive .ft{border-top:3px dashed var(--rule);padding:10px 16px 12px;font:500 17px/1 "DM Mono",monospace;color:var(--red);white-space:nowrap}
+
+/* ---------- celebration: top-centre moment slot ---------- */
+#cele{left:50%;top:48px;height:118px;align-items:center;padding:0 46px 0 0;border-radius:60px;
+  box-shadow:0 0 0 5px var(--gold),0 12px 34px rgba(0,0,0,.45);
+  opacity:0;transform:translate(-50%,-24px) scale(.92);pointer-events:none}
+#cele.on{opacity:1;transform:translate(-50%,0) scale(1);transition:opacity .4s,transform .4s cubic-bezier(.2,.9,.3,1.2)}
+#cele.out{opacity:0;transform:translate(-50%,-12px) scale(1);transition:opacity .35s,transform .35s}
+#cele .badge{width:118px;height:118px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-right:26px;
+  background:radial-gradient(circle at 35% 30%,#FFE58F,#FFD34E 45%,#E8A800);box-shadow:inset 0 0 0 6px rgba(255,255,255,.35)}
+#cele .badge svg{width:62px;height:62px}
+#cele .t{font-weight:800;font-size:64px;line-height:1;white-space:nowrap;letter-spacing:-.005em}
+#cele .t b{color:var(--red)}
+.conf{position:fixed;width:18px;height:18px;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  opacity:0;transform:scale(.2)}
+.conf.pop{animation:pop .9s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:scale(.2) rotate(0)}35%{opacity:1;transform:scale(1.15) rotate(40deg)}100%{opacity:0;transform:scale(.9) rotate(90deg)}}
+
+/* ---------- socials: bottom-right corner (time/temp spot), compact ---------- */
+#soc{right:24px;bottom:28px;flex-direction:column;border-radius:14px;opacity:0;transform:translateX(24px);pointer-events:none}
+#soc.on{opacity:1;transform:none;transition:opacity .4s,transform .4s}
+#soc.out{opacity:0;transform:translateX(24px);transition:opacity .35s,transform .35s}
+#soc .hd{background:var(--navy);color:#fff;font:500 16px/1 "DM Mono",monospace;letter-spacing:.2em;padding:8px 14px}
+#soc .main{display:flex;align-items:center;gap:10px;padding:10px 14px 10px}
+#soc .icons{display:flex;gap:6px}
+#soc .icons svg{width:34px;height:34px;display:block}
+#soc .h{font-weight:800;font-size:32px;line-height:1;white-space:nowrap;margin-left:4px}
+#soc .tw{display:flex;align-items:center;gap:8px;margin:0 10px 10px;padding:7px 12px;border-radius:10px;background:#9146FF;color:#fff;font-weight:800;font-size:24px;line-height:1;white-space:nowrap}
+#soc .tw svg{width:26px;height:26px}
+#dbg{position:fixed;left:8px;top:8px;font:14px/1.3 monospace;color:#fff;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;display:none}
+</style></head><body>
+
+<div class="card" id="drive" aria-hidden="true">
+  <div class="hd"><svg viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="11" rx="2" fill="#FFFBF3"/><rect x="2" y="7" width="20" height="4" rx="1.5" fill="#FFD34E"/><rect x="11" y="7" width="2" height="14" fill="#FFD34E"/><path d="M12 7c-2-4-6-4-6-1.5S10 7 12 7zm0 0c2-4 6-4 6-1.5S14 7 12 7z" fill="#FFD34E"/></svg>GIFT DRIVE</div>
+  <div class="bd"><div class="lab">GIVEN FOR GIFTS</div><div class="amt" id="dAmt">$0</div><div class="rule"></div>
+    <div class="for">For local veteran families in Polk County</div></div>
+  <div class="ft">Type !drive in chat</div>
+</div>
+
+<div class="card" id="cele" aria-hidden="true"><div class="badge" id="cbadge"></div><div class="t" id="ctext"></div></div>
+<div id="confetti"></div>
+
+<div class="card" id="soc" aria-hidden="true">
+  <div class="hd">FOLLOW THE DAZE</div>
+  <div class="main"><div class="icons">
+    <svg viewBox="0 0 52 52"><rect x="2" y="9" width="48" height="34" rx="10" fill="#FF0033"/><path d="M21 18 L35 26 L21 34Z" fill="#fff"/></svg>
+    <svg viewBox="0 0 52 52"><defs><linearGradient id="ig" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".6" stop-color="#D62976"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect x="4" y="4" width="44" height="44" rx="13" fill="url(#ig)"/><rect x="13" y="13" width="26" height="26" rx="8" fill="none" stroke="#fff" stroke-width="3.5"/><circle cx="26" cy="26" r="6.5" fill="none" stroke="#fff" stroke-width="3.5"/><circle cx="35" cy="17" r="2.2" fill="#fff"/></svg>
+    <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="#1877F2"/><path d="M29 44V30h5l1-6h-6v-4c0-2 1-3 3-3h3v-5h-5c-5 0-7 3-7 7v5h-5v6h5v14z" fill="#fff"/></svg>
+    <svg viewBox="0 0 52 52"><rect x="2" y="2" width="48" height="48" rx="12" fill="#111"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#25F4EE" transform="translate(-1.2,-.8)"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#FE2C55" transform="translate(1.2,.8)"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#fff"/></svg>
+  </div><div class="h">@InTheParkDaze</div></div>
+  <div class="tw" id="tw"><svg viewBox="0 0 40 40"><path d="M8 4 L5 11 V33 H13 V38 H18 L23 33 H30 L36 27 V4Z" fill="#fff"/><path d="M11 8 H33 V25 L28 30 H21 L16 35 V30 H11Z" fill="#9146FF"/><rect x="18" y="13" width="3" height="9" fill="#fff"/><rect x="26" y="13" width="3" height="9" fill="#fff"/></svg>twitch.tv/intheparkdaze</div>
+</div>
+<div id="dbg"></div>
+
+<script>
+(function(){
+  var H = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  var URL_ = (H.get("url") || "").replace(/\/+$/, ""), TOK = H.get("tok") || "", KEY = H.get("key") || "", CHAN = H.get("chan") || "@InTheParkDaze";
+  var TEST = H.has("test"), DEBUG = H.has("debug"), NOSOC = H.has("nosocials"), NODRIVE = H.has("nodrive"), NOCELE = H.has("nocele");
+  var $ = function(i){ return document.getElementById(i); };
+  var MIN = TEST ? 1000 : 60000;                       // &test: minutes become seconds
+  function up(cmds){
+    if (!URL_ || !TOK) return Promise.reject(new Error("no Upstash settings"));
+    return fetch(URL_ + "/pipeline", { method:"POST", cache:"no-store", headers:{ Authorization:"Bearer " + TOK, "Content-Type":"application/json" }, body:JSON.stringify(cmds) })
+      .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function(r){ return r.map(function(x){ return x.result; }); });
+  }
+  function js(s){ try { return s ? JSON.parse(s) : null; } catch(e){ return null; } }
+  var fmt = function(n){ return Math.round(Number(n) || 0).toLocaleString("en-US"); };
+  var wait = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+
+  // ================= HOLD: ride/show scenes, phone pause =================
+  // OBS tells a browser source when its scene goes on or off air ("active"); this page lives only
+  // in the walking scenes, so "not active" = a ride/show/BRB scene is on air. The phone's on-air
+  // scene (itpd_scene_2026) is the second check, for when OBS doesn't send that event.
+  var HOLD_RX = /show|ride|concert|brb|offline|low.?bitrate|starting|ending|commercial/i;
+  var G = { obsActive:true, scene:"", paused:false, pin:false };
+  addEventListener("obsSourceActiveChanged", function(e){ G.obsActive = !!(e.detail && e.detail.active); });
+  function heldWhy(){
+    if (G.paused) return "paused on the phone";
+    if (!G.obsActive) return "this scene isn't on air";
+    if (HOLD_RX.test(G.scene)) return G.scene + " is on air";
+    return "";
+  }
+  // shared top-centre spot (alerts + records card + celebrations): a short lock in Upstash
+  function acquireSlot(ms){
+    return new Promise(function(res){
+      (function tryIt(){
+        if (heldWhy()) return setTimeout(tryIt, 1000);
+        if (TEST) return res();
+        up([["SET", "itpd_popup_slot_2026", "popups:" + Date.now(), "NX", "PX", String(ms + 1200)]])
+          .then(function(r){ if (r[0] === "OK") res(); else setTimeout(tryIt, 1000); })
+          .catch(function(){ res(); });                 // Upstash down: don't block the pop-up forever
+      })();
+    });
+  }
+  function waitUnheld(){ return new Promise(function(res){ (function t(){ if (heldWhy()) setTimeout(t, 1000); else res(); })(); }); }
+
+  // ================= the queue =================
+  var Q = [], running = false, lastCeleAt = 0;
+  function enqueue(item){
+    if (item.type === "socials" && Q.some(function(x){ return x.type === "socials"; })) return;
+    if (item.type === "drive" && Q.some(function(x){ return x.type === "drive"; })) return;
+    Q.push(item); run();
+  }
+  function run(){
+    if (running || !Q.length) return;
+    running = true;
+    var item = Q.shift();
+    (item.type === "cele" ? playCele(item) : item.type === "socials" ? playSocials(item) : playDriveReminder())
+      .catch(function(){}).then(function(){ running = false; setTimeout(run, 1000); });
+  }
+
+  // ---------- celebration pill ----------
+  var ICON = {
+    subs:'<svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2zm7-6V11a7 7 0 0 0-5.5-6.8V3.5a1.5 1.5 0 0 0-3 0v.7A7 7 0 0 0 5 11v5l-2 2v1h18v-1z" fill="#17152A"/></svg>',
+    likes:'<svg viewBox="0 0 24 24"><path d="M2 21h4V9H2zm20-11a2 2 0 0 0-2-2h-6.3l1-4.6v-.3a1.5 1.5 0 0 0-.4-1L13.2 1 7.6 6.6A2 2 0 0 0 7 8v11a2 2 0 0 0 2 2h9a2 2 0 0 0 1.8-1.2l3-7.1a2 2 0 0 0 .2-.7z" fill="#17152A"/></svg>',
+    viewers:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="#17152A"/><path d="M1 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z" fill="#17152A"/><circle cx="17.5" cy="9" r="3" fill="#17152A" opacity=".7"/><path d="M17 14c3.5 0 6 2 6 6h-4.5c0-2.4-.8-4.4-2.3-5.8z" fill="#17152A" opacity=".7"/></svg>' };
+  function celeText(kind, n){
+    return kind === "subs" ? { html:"We just hit <b>" + fmt(n) + "</b> subscribers!", chat:"We just hit " + fmt(n) + " subscribers!" }
+         : kind === "likes" ? { html:"<b>" + fmt(n) + "</b> likes this stream!", chat:fmt(n) + " likes this stream!" }
+         : { html:"<b>" + fmt(n) + "</b> of you watching right now!", chat:fmt(n) + " of you watching right now!" };
+  }
+  function sparkle(){
+    var r = $("cele").getBoundingClientRect(), h = "", cols = ["#FFD34E","#D82A83","#1B9C9C","#FFFFFF","#E0322B"];
+    [[-40,10,22],[-22,92,16],[r.width+18,16,20],[r.width+34,84,14],[r.width*0.3,128,14],[r.width*0.72,132,16],[r.width*0.5,-22,12]].forEach(function(p, i){
+      h += '<i class="conf" style="left:' + (r.left + p[0]) + 'px;top:' + (r.top + p[1]) + 'px;width:' + p[2] + 'px;height:' + p[2] + 'px;background:' + cols[i % 5] + ';animation-delay:' + (i * 70) + 'ms"></i>'; });
+    $("confetti").innerHTML = h;
+    requestAnimationFrame(function(){ [].forEach.call($("confetti").children, function(c){ c.classList.add("pop"); }); });
+  }
+  function playCele(item){
+    return acquireSlot(7000).then(function(){
+      var t = celeText(item.kind, item.n), el = $("cele");
+      $("cbadge").innerHTML = ICON[item.kind]; $("ctext").innerHTML = t.html;
+      el.classList.remove("out"); void el.offsetWidth; el.classList.add("on");
+      setTimeout(sparkle, 250);
+      lastCeleAt = Date.now();
+      // the Daze Bot posts what actually showed (merged with others within about a minute)
+      if (!TEST) up([["RPUSH", "itpd_celebrations_2026", JSON.stringify({ at:Date.now(), kind:item.kind, n:item.n, chat:t.chat })], ["EXPIRE", "itpd_celebrations_2026", "86400"]]).catch(function(){});
+      log("celebration: " + t.chat);
+      return wait(7000).then(function(){
+        el.classList.remove("on"); el.classList.add("out");
+        return wait(400).then(function(){ el.classList.remove("out"); $("confetti").innerHTML = ""; });
+      });
+    });
+  }
+
+  // ---------- socials ----------
+  var nextSocials = Date.now() + (TEST ? 6000 : rnd(20, 30) * MIN);
+  function rnd(a, b){ return a + Math.random() * (b - a); }
+  function playSocials(item){
+    return waitUnheld().then(function(){
+      if (!item.now && Date.now() - lastCeleAt < 2 * MIN){ log("socials skipped (a celebration just played)"); return; }
+      var el = $("soc"); el.classList.remove("out"); void el.offsetWidth; el.classList.add("on");
+      log("socials");
+      return wait(10000).then(function(){ el.classList.remove("on"); el.classList.add("out"); return wait(400); }).then(function(){ el.classList.remove("out"); });
+    });
+  }
+
+  // ---------- Gift Drive window (own slot) ----------
+  var drive = { show:false, gifts:null }, driveUntil = 0, driveOn = false;
+  function driveShow(why, ms){
+    if (NODRIVE || !drive.show || drive.gifts === null) return false;
+    driveUntil = Math.max(driveUntil, Date.now() + (ms || 20000)); log("drive window: " + why); paintDrive(); return true;
+  }
+  function paintDrive(){
+    var want = !NODRIVE && drive.show && drive.gifts !== null && (G.pin || Date.now() < driveUntil);
+    if (want && heldWhy()){ if (!G.pin) driveUntil = Math.max(driveUntil, Date.now() + 1000); want = false; }   // wait out a ride scene, don't lose the time
+    $("dAmt").textContent = "$" + fmt(drive.gifts || 0);
+    if (want !== driveOn){ driveOn = want; $("drive").classList.toggle("on", want); }
+  }
+  setInterval(paintDrive, 250);
+  var nextDriveReminder = Date.now() + (TEST ? 25000 : 20 * MIN);
+  function playDriveReminder(){
+    return waitUnheld().then(function(){ if (driveShow("reminder", 20000)) return wait(20000); });
+  }
+
+  // ================= detection (reads every 5 s) =================
+  var state = null;            // { subsLast, likes:{vid,done}, viewers:{vid,done,held} }
+  var seen = { ctl:null, req:null, gifts:null };
+  function saveState(){ if (!TEST) up([["SET", "itpd_popups_state_2026", JSON.stringify(state)]]).catch(function(){}); }
+  function celebrate(kind, n){ if (!NOCELE) enqueue({ type:"cele", kind:kind, n:n }); }
+  function likeSteps(n){ var s = [], v = 50; while (v <= n){ s.push(v); v = v < 100 ? 100 : v + 100; } return s; }   // 50, 100, 200, 300...
+  function onSubs(count){
+    if (!(count >= 0)) return;
+    var m = Math.floor(count / 100) * 100;
+    if (state.subsLast == null){ state.subsLast = m; saveState(); return; }            // first ever reading: just note it
+    if (m > state.subsLast){ state.subsLast = m; saveState(); celebrate("subs", m); }   // several hundreds at once: the highest
+  }
+  function onLive(lv){
+    if (!lv || !lv.videoId) return;
+    // likes this stream
+    var L = state.likes = state.likes && state.likes.vid === lv.videoId ? state.likes : { vid:lv.videoId, done:0 };
+    var st = likeSteps(Number(lv.likes) || 0), top = st.length ? st[st.length - 1] : 0;
+    if (top > L.done){ L.done = top; saveState(); celebrate("likes", top); }
+    // viewers watching: upward crossing of 50, 100, 150..., held across two readings
+    if (lv.status === "live" && lv.viewers >= 0 && lv.vAt){
+      var V = state.viewers = state.viewers && state.viewers.vid === lv.videoId ? state.viewers : { vid:lv.videoId, done:0, last:null, lastAt:0 };
+      if (lv.vAt !== V.lastAt){
+        var level = V.last === null ? -1 : Math.min(V.last, Number(lv.viewers));
+        V.last = Number(lv.viewers); V.lastAt = lv.vAt;
+        var step = Math.floor(level / 50) * 50;
+        if (step >= 50 && step > V.done){ V.done = step; celebrate("viewers", step); }
+        saveState();
+      }
+    }
+  }
+  var lastApiSubs = 0, chanId = "";
+  function apiSubs(){
+    if (!KEY || Date.now() - lastApiSubs < 5 * 60000) return;
+    lastApiSubs = Date.now();
+    var api = function(p, q){ q.key = KEY; return fetch("https://www.googleapis.com/youtube/v3/" + p + "?" + new URLSearchParams(q)).then(function(r){ return r.json(); }); };
+    (chanId ? Promise.resolve(chanId) : api("channels", { part:"id", forHandle:CHAN.replace(/^@/, "") }).then(function(j){ chanId = j.items && j.items[0] && j.items[0].id || ""; return chanId; }))
+      .then(function(id){ return id && api("channels", { part:"statistics", id:id }); })
+      .then(function(j){ var s = j && j.items && j.items[0] && j.items[0].statistics; if (s && !s.hiddenSubscriberCount) onSubs(Number(s.subscriberCount)); })
+      .catch(function(){});
+  }
+  function poll(){
+    up([["GET","itpd_popups_ctl_2026"],["GET","itpd_popups_drive_req_2026"],["GET","itpd_drive_static_2026"],["GET","itpd_records_live_2026"],["GET","itpd_subs_live_2026"],["GET","itpd_scene_2026"]]).then(function(r){
+      var ctl = js(r[0]) || {}, req = js(r[1]), dst = js(r[2]), lv = js(r[3]), subs = js(r[4]), sc = js(r[5]);
+      G.paused = !!ctl.paused; G.pin = !!ctl.pin;
+      G.scene = sc && Date.now() - (sc.at || 0) < 12 * 3600000 ? String(sc.scene || "") : "";
+      // drive window data + "new total" trigger
+      drive.show = !!(dst && dst.show); var g = dst && dst.gifts != null ? Number(dst.gifts) : null;
+      if (seen.gifts !== null && g !== null && g !== seen.gifts) driveShow("new total", 20000);
+      if (g !== null) { seen.gifts = g; drive.gifts = g; }
+      // phone buttons (each press bumps a number) and the Daze Bot's !drive / !give request
+      if (seen.ctl){
+        if ((ctl.socialsSeq || 0) !== (seen.ctl.socialsSeq || 0) && !NOSOC) enqueue({ type:"socials", now:true });
+        if ((ctl.driveSeq || 0) !== (seen.ctl.driveSeq || 0)) driveShow("phone", 20000);
+      }
+      seen.ctl = ctl;
+      if (req && req.seq != null){ if (seen.req !== null && req.seq !== seen.req && Date.now() - (req.at || 0) < 120000) driveShow("!drive / !give", 20000); seen.req = req.seq; }
+      else if (seen.req === null) seen.req = 0;
+      // celebrations
+      if (state){
+        if (subs && subs.count >= 0 && Date.now() - (subs.at || 0) < 300000) onSubs(Number(subs.count)); else apiSubs();
+        onLive(lv);
+      }
+      dbg();
+    }).catch(function(e){ log("read failed: " + e.message); });
+  }
+  // timers: socials every 20-30 min (random); drive reminder every ~20 min through the queue
+  setInterval(function(){
+    if (!NOSOC && Date.now() >= nextSocials){ nextSocials = Date.now() + rnd(20, 30) * MIN; enqueue({ type:"socials" }); }
+    if (!NODRIVE && drive.show && Date.now() >= nextDriveReminder){ nextDriveReminder = Date.now() + 20 * MIN; enqueue({ type:"drive" }); }
+  }, 1000);
+
+  function log(t){ if (DEBUG) console.log("[popups] " + t); lastLog = t; dbg(); }
+  var lastLog = "";
+  function dbg(){ if (!DEBUG) return; var d = $("dbg"); d.style.display = "block"; d.textContent = "held: " + (heldWhy() || "no") + " · queue " + Q.length + (running ? " (playing)" : "") + " · scene " + (G.scene || "?") + " · " + lastLog; }
+
+  if (TEST){
+    // sample run: celebrations, socials, drive window; a fake 15 s "ride" in the middle
+    drive = { show:true, gifts:1503 };
+    state = {};
+    setTimeout(function(){ celebrate("subs", 2300); celebrate("likes", 200); }, 1500);
+    setTimeout(function(){ G.scene = "Show/Ride"; log("test: ride scene on air"); celebrate("viewers", 150); }, 18000);
+    setTimeout(function(){ G.scene = "Ingest"; log("test: back to walking"); }, 33000);
+    setTimeout(function(){ driveShow("test", 20000); }, 4000);
+    setInterval(dbg, 1000);
+    return;
+  }
+  up([["GET", "itpd_popups_state_2026"]]).then(function(r){ state = js(r[0]) || {}; }).catch(function(){ state = {}; }).then(function(){ poll(); setInterval(poll, 5000); });
+})();
+</script>
+</body></html>
