@@ -540,6 +540,29 @@ button{font:inherit;color:inherit}
         <button class="btn" id="popPause">Pause all pop-ups: OFF</button>
       </div>
     </div>
+    <div id="qlBox" style="border:2px solid var(--line);border-radius:12px;padding:8px;margin:0 0 10px">
+      <div class="small" style="margin-bottom:6px"><b>&#x1F552; In-line card</b> <span id="qlState"></span></div>
+      <div id="qlLookRow" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+        <button class="btn" data-ql-look="ticket">Look: Ticket</button>
+        <button class="btn" data-ql-look="bar">Look: Bar</button>
+      </div>
+      <div class="small" style="margin:2px 0 4px">Spot</div>
+      <div id="qlPosRow" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px"></div>
+      <div class="small" style="margin:2px 0 4px">Nudge (10 px a tap) and size</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px">
+        <button class="btn" data-ql-nudge="0,-10" aria-label="Up">&#x2191;</button>
+        <button class="btn" data-ql-nudge="0,10" aria-label="Down">&#x2193;</button>
+        <button class="btn" data-ql-nudge="-10,0" aria-label="Left">&#x2190;</button>
+        <button class="btn" data-ql-nudge="10,0" aria-label="Right">&#x2192;</button>
+        <button class="btn" id="qlReset">Reset</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:6px">
+        <button class="btn" data-ql-scale="0.85">S</button>
+        <button class="btn" data-ql-scale="1">M</button>
+        <button class="btn" data-ql-scale="1.15">L</button>
+        <button class="btn" id="qlPreview">Preview 10 s</button>
+      </div>
+    </div>
     <button class="btn" id="bossBtn" style="width:100%;margin:0 0 10px;font-size:1.05rem">&#x2694;&#xFE0F; Boss Battle controls</button>
     <h2 id="quickTitle">Quick messages</h2>
     <div class="small" style="margin:4px 0 2px">Post to:
@@ -577,7 +600,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-03b (posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-04c (🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -1569,6 +1592,13 @@ button{font:inherit;color:inherit}
       if (!v || v.kind !== "park" || !v.waitPark || QT_PARKS.indexOf(v.waitPark) < 0) return;   // only in a park we have rides for
       $("ctl").classList.remove("open");
       var sp = poSpotNow;
+      // 12/4: we were waiting for a show: it's starting now (no ride question)
+      if (sp && sp.park === v.waitPark && sp.phase === "show" && sp.show) {
+        poSpotSave({ park: sp.park, land: sp.land || "", ride: "", other: sp.show, show: sp.show, showAt: sp.showAt || 0, waitAt: sp.waitAt, phase: "showing", startAt: Date.now() }, true).then(function(){
+          note("\ud83c\udfad Watching " + sp.show + ". Back to walking clears it.", "", Date.now());
+        });
+        return;
+      }
       if (sp && sp.park === v.waitPark && sp.ride && sp.phase === "line") {
         // we were in line for it: boarding now, no tap needed (the wait clock stops here)
         poSpotSave({ park: sp.park, land: sp.land || "", ride: sp.ride, other: "", phase: "riding", lineAt: sp.lineAt, rideAt: Date.now() }, true).then(function(){
@@ -1583,9 +1613,9 @@ button{font:inherit;color:inherit}
   }
   function rideClear(){
     poLoad().then(function(){
-      var sp = poSpotNow; if (!sp || !sp.ride) return;
-      var was = sp.ride;
-      poSpotSave({ park: sp.park, land: sp.land || "", ride: "", other: "" }, true).then(function(){ note("\ud83c\udfa2 Back from " + was + ": ride cleared (still in " + (sp.land || "the park") + ").", "", Date.now()); });
+      var sp = poSpotNow; if (!sp || !(sp.ride || sp.show)) return;
+      var was = sp.ride || sp.show;
+      poSpotSave({ park: sp.park, land: sp.land || "", ride: "", other: "" }, true).then(function(){ note((sp.ride ? "\ud83c\udfa2" : "\ud83c\udfad") + " Back from " + was + ": " + (sp.ride ? "ride" : "show") + " cleared (still in " + (sp.land || "the park") + ").", "", Date.now()); });
     }).catch(function(){});
   }
   function poSpot(v, mode){
@@ -1596,6 +1626,8 @@ button{font:inherit;color:inherit}
     $("venueNow").textContent = "Now: " + poDescribe(poState);
     if (ask) poButton("Skip", "not a ride, or don't change it", false, closeVenue);
     else poButton("Just " + v.name, "no land or ride", false, function(){ poSpotPick(v, "", "", ""); });
+    // 12/4: waiting for a show: the in-line card on screen counts down to showtime
+    if (!ask) poButton("\ud83c\udfad Waiting for a show", "stage shows count down; parades show time waited", poSpotNow && poSpotNow.phase === "show", function(){ poShowWait(v); });
     poButton("\u270f\ufe0f " + (ask ? "A show or something else" : "Somewhere else"), "type a show, restaurant or spot", false, function(){
       compose("Where in " + v.name + "?", "", "Save", function(t){ if (t && t.trim()) poSpotPick(v, (poSpotNow && poSpotNow.park === v.waitPark && poSpotNow.land) || "", "", t.trim().slice(0, 60)); });
     });
@@ -1628,6 +1660,46 @@ button{font:inherit;color:inherit}
         });
         var cr = document.createElement("div"); cr.className = "small"; cr.textContent = "Ride list: Powered by Queue-Times.com"; $("venueList").appendChild(cr);
       }).catch(function(e){ wait.textContent = "Couldn\u2019t load the rides: " + e.message; });
+  }
+  // 12/4: "3:15", "3:15pm", "15:15" = that clock time (next one coming up); "20" = in 20 minutes; empty = no time
+  function poShowTime(t){
+    t = String(t || "").trim().toLowerCase(); if (!t) return 0;
+    var now = new Date(), m;
+    if ((m = t.match(/^(?:in\s*)?(\d{1,3})\s*(?:m|min|mins|minutes)?$/)) && +m[1] <= 240) return Date.now() + (+m[1]) * 60000;
+    if (!(m = t.match(/^(\d{1,2})(?::|\.)?(\d{2})?\s*(a|am|p|pm)?$/))) return -1;
+    var h = +m[1], mi = +(m[2] || 0), ap = m[3] || "";
+    if (h > 23 || mi > 59) return -1;
+    var best = -1;
+    [0, 12].forEach(function(add){
+      if (ap && ((ap[0] === "p") !== (add === 12))) return;
+      if (!ap && h > 12 && add) return;
+      var hh = ap ? (h % 12) + add : (h > 12 ? h : h + add), d = new Date(now); d.setHours(hh % 24, mi, 0, 0);
+      if (d.getTime() < now.getTime() - 5 * 60000) d.setDate(d.getDate() + 1);
+      var ms = d.getTime(); if (best < 0 || ms < best) best = ms;
+    });
+    return best;
+  }
+  function poShowWait(v){
+    var cur = poSpotNow && poSpotNow.phase === "show" && poSpotNow.park === v.waitPark ? poSpotNow : null;
+    compose("\ud83c\udfad Which show are we waiting for?", cur ? cur.show : "", "Next", function(name){
+      name = String(name || "").trim().slice(0, 50); if (!name) return;
+      var save = function(at, parade){
+        var spot = { park: v.waitPark, land: (poSpotNow && poSpotNow.park === v.waitPark && poSpotNow.land) || "", ride: "", other: name, show: name, showAt: parade ? 0 : (at || 0), parade: !!parade, phase: "show", waitAt: cur && cur.show === name ? cur.waitAt : Date.now() };
+        poSpotSave(spot, true).then(function(){
+          closeVenue();
+          note("\ud83c\udfad Waiting for " + name + (parade ? " (parade: time waited on screen, no countdown)" : at ? " (starts " + new Date(at).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }) + ")" : "") + ". Switching to the Show/Ride scene starts it.", "", Date.now());
+        });
+      };
+      // 12/4 (Michael): parades get no countdown (when it reaches us depends on where we stand)
+      if (/parade|cavalcade|procession/i.test(name)) { save(0, true); return; }
+      var hint = cur && cur.showAt ? new Date(cur.showAt).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }) : "";
+      compose("Showtime? (like 3:15, or 20 for 20 minutes; empty if not sure; type parade for a parade)", hint, "Save", function(t){
+        if (/^\s*p(arade)?\s*$/i.test(t || "")) { save(0, true); return; }
+        var at = poShowTime(t);
+        if (at < 0) { tell("Couldn\u2019t read \u201c" + t + "\u201d as a time. Try 3:15 or 20."); return; }
+        save(at, false);
+      });
+    });
   }
   function poLands(v){
     $("venueBack").style.display = ""; $("venueList").textContent = ""; poHeader("Magic Kingdom: which land?");
@@ -3023,6 +3095,66 @@ button{font:inherit;color:inherit}
   $("popPause").addEventListener("click", function(){ popSave({ paused:!pop.paused }, pop.paused ? "Pop-ups back on (anything waiting plays now)." : "All pop-ups paused: nothing pops up (they wait) until you switch this off."); });
   $("quickBtn").addEventListener("click", popLoad);
   setTimeout(popLoad, 2000);
+
+  // 12/4c: 🕒 IN-LINE CARD placement (itpd-queue.html). Writes Upstash itpd_queue_layout_2026
+  // { style, pos, dx, dy, scale, previewAt }; the overlay reads it every 3 s and glides there.
+  // Spots are UI/UX's safe presets only (never top-centre, the bottom corners or the bottom edge).
+  // QL_LOOKS: once Michael picks one look, set this to ["ticket"] or ["bar"] and the Look buttons hide.
+  var QL_LOOKS = ["ticket", "bar"];
+  var QL_POS = { ticket: [["ml","Middle-left"],["tl","Top-left"],["mr","Middle-right"],["ll","Lower-left"]], bar: [["lower","Lower"],["upper","Upper"]] };
+  var QL_DEF = { ticket:"ml", bar:"lower" };
+  var ql = null, qlBusy = false;
+  function qlCur(){ var c = ql || {}; var st = QL_LOOKS.indexOf(c.style) >= 0 ? c.style : QL_LOOKS[0];
+    return { style:st, pos:(QL_POS[st].some(function(p){ return p[0] === c.pos; }) ? c.pos : QL_DEF[st]), dx:+c.dx || 0, dy:+c.dy || 0, scale:+c.scale || 1, previewAt:+c.previewAt || 0 }; }
+  function qlPaint(){
+    var c = qlCur();
+    $("qlLookRow").style.display = QL_LOOKS.length > 1 ? "grid" : "none";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ql-look]"), function(b){ b.classList.toggle("primary", !!ql && b.getAttribute("data-ql-look") === c.style); });
+    var row = $("qlPosRow"); row.textContent = "";
+    QL_POS[c.style].forEach(function(p){
+      var b = document.createElement("button"); b.className = "btn" + (ql && c.pos === p[0] ? " primary" : ""); b.textContent = p[1];
+      b.addEventListener("click", function(){ qlSave({ style:c.style, pos:p[0], dx:0, dy:0 }, "In-line card: " + p[1] + "."); });
+      row.appendChild(b);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ql-scale]"), function(b){ b.classList.toggle("primary", !!ql && +b.getAttribute("data-ql-scale") === c.scale); });
+    var name = (QL_POS[c.style].filter(function(p){ return p[0] === c.pos; })[0] || ["",""])[1];
+    $("qlState").textContent = ql ? "\u00b7 " + (QL_LOOKS.length > 1 ? (c.style === "bar" ? "Bar, " : "Ticket, ") : "") + name + ((c.dx || c.dy) ? " (nudged " + (c.dx ? (c.dx > 0 ? "right " : "left ") + Math.abs(c.dx) : "") + (c.dx && c.dy ? ", " : "") + (c.dy ? (c.dy > 0 ? "down " : "up ") + Math.abs(c.dy) : "") + ")" : "") + ", " + (c.scale < 1 ? "S" : c.scale > 1 ? "L" : "M")
+      : "\u00b7 using the IRLToolkit link's settings";
+  }
+  function qlLoad(){
+    if (!cfg("rurl") || !cfg("rtok")) return;
+    upstash("/get/itpd_queue_layout_2026").then(function(v){ try { ql = JSON.parse(v || "null"); } catch(e){ ql = null; } qlPaint(); }).catch(function(){});
+  }
+  // quick taps (nudges) all count: the phone keeps the newest layout and writes it once the previous write is done
+  var qlPending = false;
+  function qlWrite(){
+    if (qlBusy) { qlPending = true; return; }
+    qlBusy = true; qlPending = false;
+    popWrite([["SET","itpd_queue_layout_2026",JSON.stringify(ql)]]).catch(function(e){ tell("In-line card: " + e.message); })
+      .then(function(){ qlBusy = false; if (qlPending) qlWrite(); });
+  }
+  function qlSave(change, msg){
+    var c = qlCur(), t = Date.now();
+    var next = Object.assign({}, c, change, { at:t });
+    // a change while a preview is on screen keeps the preview going for another 10 s
+    if (!("previewAt" in change) && c.previewAt && t - c.previewAt < 10000) next.previewAt = t;
+    ql = next; qlPaint(); qlWrite(); if (msg) note(msg, "", Date.now());
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ql-look]"), function(b){ b.addEventListener("click", function(){
+    var st = b.getAttribute("data-ql-look"), c = qlCur();
+    qlSave({ style:st, pos:(st === c.style && ql ? c.pos : QL_DEF[st]), dx:st === c.style ? c.dx : 0, dy:st === c.style ? c.dy : 0 }, "In-line card look: " + (st === "bar" ? "scrolling bar." : "ticket."));
+  }); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ql-nudge]"), function(b){ b.addEventListener("click", function(){
+    var d = b.getAttribute("data-ql-nudge").split(","), c = qlCur();
+    qlSave({ dx:Math.max(-600, Math.min(600, c.dx + (+d[0]))), dy:Math.max(-400, Math.min(400, c.dy + (+d[1]))) });
+  }); });
+  $("qlReset").addEventListener("click", function(){ qlSave({ dx:0, dy:0, scale:1 }, "In-line card: nudge and size reset."); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ql-scale]"), function(b){ b.addEventListener("click", function(){
+    var sc = +b.getAttribute("data-ql-scale"); qlSave({ scale:sc }, "In-line card size: " + (sc < 1 ? "small." : sc > 1 ? "large." : "medium."));
+  }); });
+  $("qlPreview").addEventListener("click", function(){ qlSave({ previewAt:Date.now() }, "In-line card preview: a sample card shows for 10 s (any change you make meanwhile keeps it up)."); });
+  $("quickBtn").addEventListener("click", qlLoad);
+  setTimeout(qlLoad, 2500); qlPaint();
 
   // 12/01: 🗝 DAZE WORD. Writes Upstash itpd_dazeword_2026 { day, word, showAt, dur } (the overlay
   // shows it) and itpd_dazeword_days_2026[day] (the Daze Word form script checks entries against it).

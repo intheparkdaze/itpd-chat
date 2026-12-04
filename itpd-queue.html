@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ITPD In Line</title>
+<!--
+  ITPD IN-LINE CARD (12/04, Stream Engineering: mechanics; LOOK: Broadcast UI/UX 12/04)
+  UI/UX 12/04: ticket enlarged for phones, long names wrap to two lines (no "…"), ITPD chip; bar defaults moved
+  above the park ticket/socials/captions (bottom 228 px; top 210 px with &pos=top), 1000 px wide, 70 px/s.
+  IRLToolkit browser source, 1920x1080, main WALKING scenes only (not ride/show scenes).
+  Shows only while we're waiting:
+   - IN LINE for a ride (phone 📍 → pick a ride 🕒 as we get in line): ride name, time in line (counts up),
+     posted wait with a bar, and the !guess window ("closes in 3:12" → "Guesses closed · 7 in").
+   - WAITING FOR A SHOW (phone 📍 → 🎭 Waiting for a show): show name, countdown to showtime
+     (or time waited if no showtime was typed).
+  Hides when we board (Show/Ride scene → phase "riding"/"showing"), when the ride/show is cleared, when the
+  park on the ticket changes, or after 3 hours.
+
+  Link:  itpd-queue.html#url=https://charming-worm-109173.upstash.io&tok=READ_ONLY_TOKEN
+         &pos=ml        (where: tl, tc, tr, ml, mr, bl, br; default ml = middle-left, top at 34%)   &x=40&y=40  (px from that edge)
+         &gw=5          (guess window minutes if the Daze Bot hasn't written one; match Daze Bot → Advanced)
+         &noguess       (hide the guess line)    &noposted (hide posted wait and bar)
+         &test          (mock-up: cycles in line → guesses closed → waiting for a show; no Upstash)
+         &test=ride | &test=closed | &test=show | &test=shownotime | &test=parade   (hold one state, for styling)
+         &style=bar     (12/4 mock-up B: a scrolling bar instead of the ticket; &pos=bottom|top, &y=40, &w=1100 or &w=60%,
+                         &speed=90 px per second)
+  Parades (12/4, Michael): no countdown, since when it reaches us depends on where we stand; time waited only.
+  A show counts as a parade if the phone marked it so or its name has parade/cavalcade/procession in it.
+  12/4c (Stream Engineering): look, spot, nudge and size can be changed from the phone during a stream
+  (⚡ → 🕒 In-line card), saved in itpd_queue_layout_2026 { style, pos, dx, dy, scale, previewAt }. Changes glide
+  (0.4 s). Empty key = the link's &style/&pos/&x/&y. Preview shows a sample card for 10 s even when not in line.
+  Preset spots (UI/UX 12/4, clear of the pop-up slot, bottom corners and captions):
+    ticket ml (left 40, top 34%) · tl (left 40, top 40) · mr (right 40, top 34%) · ll (left 40, bottom 240)
+    bar    lower (centred, bottom 228) · upper (centred, top 210)
+  Reads (GET only, read-only token is fine): itpd_location_spot_2026, itpd_guess_2026, itpd_parkoverlay_now_2026,
+  itpd_queue_layout_2026.
+  For UI/UX: keep ids q-root, q-kind, q-name, q-big, q-bigk, q-sub, q-bar, q-guess and classes on/ride/show/closed/over.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#FFFBF3; --ink:#17152A; --navy:#22306B; --muted:#5E5A73; --gold:#FFD34E; --goldDeep:#B07A00;
+          --teal:#1A9C9C; --tealDeep:#11706F; --mag:#D82A83; --magDeep:#A51E63; --rule:#E2D9C6; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Baloo 2", "Trebuchet MS", system-ui, sans-serif; }
+
+  #q-root { position: absolute; display: flex; background: var(--paper); border-radius: 16px;
+            box-shadow: 0 0 0 3px var(--stub, var(--teal)), 0 10px 26px rgba(0,0,0,.42);
+            opacity: 0; transform: translateY(14px); transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1); }
+  #q-root.on { opacity: 1; transform: translateY(0); }
+  /* 12/4c: moves and size changes from the phone glide instead of jumping */
+  #q-root.ready, #b-root.ready { transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1),
+                                  left .4s ease, top .4s ease, scale .4s ease; }
+  #q-root.ride { --stub: var(--teal); --stubDeep: var(--tealDeep); }
+  #q-root.show { --stub: var(--mag); --stubDeep: var(--magDeep); }
+
+  .q-stub { position: relative; width: 58px; flex-shrink: 0; border-radius: 16px 0 0 16px;
+            background: linear-gradient(180deg, var(--stub), var(--stubDeep)); border-right: 3px dashed rgba(255,251,243,.75);
+            display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 0 11px; }
+  .q-stub svg { width: 30px; height: 30px; }
+  .q-stub .v { writing-mode: vertical-rl; transform: rotate(180deg); font: 500 14px/1 "DM Mono", monospace; letter-spacing: .2em; color: #FFFBF3; white-space: nowrap; }
+  .q-stub .hole { width: 13px; height: 13px; border-radius: 50%; background: rgba(0,0,0,.22); }
+  .q-stub .ic-show { display: none; }
+  #q-root.show .ic-ride { display: none; } #q-root.show .ic-show { display: block; }
+
+  .q-body { padding: 14px 26px 15px 20px; min-width: 400px; max-width: 540px; }
+  #q-kind { font: 500 16px/1 "DM Mono", monospace; letter-spacing: .16em; color: var(--stubDeep); display: flex; align-items: center; gap: 8px; }
+  #q-kind::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--stub); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  /* long names (e.g. "Guardians of the Galaxy: Cosmic Rewind") wrap to a second line instead of being cut */
+  #q-name { font-weight: 800; font-size: 34px; line-height: 1.05; color: var(--ink); margin: 7px 0 6px;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .q-row { display: flex; align-items: baseline; gap: 12px; }
+  #q-big { font: 500 46px/1 "DM Mono", monospace; color: var(--navy); font-variant-numeric: tabular-nums; }
+  #q-bigk { font-weight: 700; font-size: 21px; color: var(--muted); }
+  #q-sub { margin-left: auto; font-weight: 700; font-size: 21px; color: var(--muted); white-space: nowrap; }
+
+  #q-bar { position: relative; height: 11px; margin-top: 10px; border-radius: 5px; background: #EDE5D6; overflow: hidden; }
+  #q-bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); border-radius: 5px;
+             background: linear-gradient(90deg, var(--gold), var(--stub)); transition: transform .4s linear; }
+  #q-root.over #q-bar i { background: linear-gradient(90deg, var(--gold), var(--goldDeep)); }
+
+  #q-guess { margin-top: 11px; display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 21px; color: var(--ink); }
+  #q-guess b { font: 500 18px/1 "DM Mono", monospace; background: var(--ink); color: #fff; padding: 4px 8px; border-radius: 999px; letter-spacing: .04em; }
+  #q-guess .t { font: 500 20px/1 "DM Mono", monospace; color: var(--magDeep); font-variant-numeric: tabular-nums; }
+  #q-root.closed #q-guess { color: var(--muted); }
+  #q-root.closed #q-guess b { background: var(--muted); }
+  .q-chip { position: absolute; right: 16px; top: -12px; background: var(--ink); color: #fff; font: 500 14px/1 "DM Mono", monospace;
+            letter-spacing: .14em; padding: 5px 9px; border-radius: 999px; }
+  .hide { display: none !important; }
+
+  /* ---- mock-up B: scrolling bar (&style=bar) ---- */
+  #b-root { position: absolute; left: 0; right: 0; margin: 0 auto; width: 1000px; height: 56px; display: flex; align-items: stretch;
+            background: var(--paper); border-radius: 12px; overflow: hidden;
+            box-shadow: 0 0 0 3px var(--stub, var(--teal)), 0 8px 22px rgba(0,0,0,.4);
+            opacity: 0; transform: translateY(12px); transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1); }
+  #b-root.on { opacity: 1; transform: translateY(0); }
+  #b-root.ride { --stub: var(--teal); --stubDeep: var(--tealDeep); }
+  #b-root.show { --stub: var(--mag); --stubDeep: var(--magDeep); }
+  .b-lab { flex-shrink: 0; display: flex; align-items: center; gap: 9px; padding: 0 16px 0 14px; color: #FFFBF3;
+           background: linear-gradient(180deg, var(--stub), var(--stubDeep)); border-right: 3px dashed rgba(255,251,243,.75);
+           font: 500 16px/1 "DM Mono", monospace; letter-spacing: .18em; }
+  .b-lab svg { width: 24px; height: 24px; }
+  .b-lab .ic-show { display: none; } #b-root.show .b-lab .ic-ride { display: none; } #b-root.show .b-lab .ic-show { display: block; }
+  .b-win { position: relative; flex: 1; overflow: hidden;
+           -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+                   mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+  #b-track { position: absolute; top: 0; bottom: 0; left: 0; display: flex; align-items: center; white-space: nowrap;
+             animation: bscroll 30s linear infinite; will-change: transform; }
+  .b-run { display: flex; align-items: center; padding-left: 20px; }
+  @keyframes bscroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  .b-seg { font-weight: 700; font-size: 24px; color: var(--ink); }
+  .b-seg b { font-weight: 800; color: var(--ink); }
+  .b-seg em { font: normal 500 20px/1 "DM Mono", monospace; background: var(--ink); color: #fff; padding: 3px 8px; border-radius: 999px; }
+  .b-t { font: normal 500 24px/1 "DM Mono", monospace; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .b-c { font-style: normal; color: var(--muted); }
+  .b-dot { color: var(--gold); font-size: 18px; margin: 0 22px; }
+  #b-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; transform-origin: left; transform: scaleX(0);
+            background: linear-gradient(90deg, var(--gold), var(--stub)); transition: transform .4s linear; }
+  @media (prefers-reduced-motion: reduce) { #b-track { animation-duration: 90s !important; } }
+
+  @media (prefers-reduced-motion: reduce) { #q-root, #q-root.on { transition: opacity .3s; transform: none; } #q-kind::before { animation: none; } }
+</style>
+</head>
+<body>
+<div id="q-root" class="ride" aria-live="polite">
+  <div class="q-stub">
+    <svg class="ic-ride" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17" fill="none" stroke="#FFD34E" stroke-width="5"/><path d="M24 14 V24 L31 29" fill="none" stroke="#FFD34E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg class="ic-show" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 12 L40 12 L37 30 Q24 40 11 30 Z" fill="none" stroke="#FFD34E" stroke-width="4.5" stroke-linejoin="round"/><circle cx="18" cy="21" r="2.6" fill="#FFD34E"/><circle cx="30" cy="21" r="2.6" fill="#FFD34E"/><path d="M18 28 Q24 32 30 28" fill="none" stroke="#FFD34E" stroke-width="3.5" stroke-linecap="round"/></svg>
+    <div class="v" id="q-stubv">IN LINE</div>
+    <div class="hole"></div>
+  </div>
+  <div class="q-body">
+    <div id="q-kind">IN LINE FOR</div>
+    <div id="q-name"></div>
+    <div class="q-row"><span id="q-big">0:00</span><span id="q-bigk">in line</span><span id="q-sub"></span></div>
+    <div id="q-bar"><i></i></div>
+    <div id="q-guess"><b>!guess</b><span id="q-gtxt">the wait</span><span class="t" id="q-gt"></span></div>
+  </div>
+  <div class="q-chip">ITPD</div>
+</div>
+<!-- mock-up B: scrolling bar (only with &style=bar) -->
+<div id="b-root" class="ride" aria-live="polite">
+  <div class="b-lab">
+    <svg class="ic-ride" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17" fill="none" stroke="#FFD34E" stroke-width="5"/><path d="M24 14 V24 L31 29" fill="none" stroke="#FFD34E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg class="ic-show" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 12 L40 12 L37 30 Q24 40 11 30 Z" fill="none" stroke="#FFD34E" stroke-width="4.5" stroke-linejoin="round"/><circle cx="18" cy="21" r="2.6" fill="#FFD34E"/><circle cx="30" cy="21" r="2.6" fill="#FFD34E"/><path d="M18 28 Q24 32 30 28" fill="none" stroke="#FFD34E" stroke-width="3.5" stroke-linecap="round"/></svg>
+    <span id="b-label">IN LINE</span>
+  </div>
+  <div class="b-win"><div id="b-track"></div></div>
+  <i id="b-fill"></i>
+</div>
+<script>
+(() => {
+  const h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  const URL_ = (h.get("url") || "").replace(/\/+$/, ""), TOK = h.get("tok") || "";
+  const GW = Math.max(1, Math.min(30, +h.get("gw") || 5)), NOGUESS = h.has("noguess"), NOPOSTED = h.has("noposted");
+  const TEST = h.has("test") ? (h.get("test") || "cycle") : "";
+  const DEBUG = h.has("debug");
+  const LINK_BAR = (h.get("style") || "") === "bar", SPEED = Math.max(30, Math.min(300, +h.get("speed") || 70));   // px per second
+  let BAR = LINK_BAR;                                    // 12/4c: the phone's layout key can switch the look live
+  const bar = document.getElementById("b-root"); let barKey = "";
+  const BW = h.get("w"); if (BW) bar.style.width = BW.indexOf("%") > 0 ? BW : (+BW) + "px";
+  const $ = id => document.getElementById(id), root = $("q-root");
+
+  // ---- placement (12/4c) ----
+  // Every spot is an anchor: ax l|r|c (x px from that side), ay t|b (y px or "34%" from that edge). The script turns it
+  // into left/top pixels each tick, so a change from the phone glides (CSS transition on left/top/scale).
+  const PRESETS = {
+    ml: { ax: "l", x: 40, ay: "t", y: "34%" }, tl: { ax: "l", x: 40, ay: "t", y: 40 },
+    mr: { ax: "r", x: 40, ay: "t", y: "34%" }, ll: { ax: "l", x: 40, ay: "b", y: 240 },
+    lower: { ax: "c", x: 0, ay: "b", y: 228 }, upper: { ax: "c", x: 0, ay: "t", y: 210 } };
+  const TICKET_POS = ["ml", "tl", "mr", "ll"], BAR_POS = ["lower", "upper"];
+  // the link's own settings (used while the phone hasn't saved a layout)
+  function linkSpot(isBar) {
+    const lp = (h.get("pos") || "").toLowerCase();
+    if (isBar) return { ax: "c", x: 0, ay: lp[0] === "t" ? "t" : "b", y: h.has("y") ? +h.get("y") : (lp[0] === "t" ? 210 : 228) };
+    const p = lp || "ml", X = h.has("x") ? +h.get("x") : 40, Y = h.has("y") ? +h.get("y") : 40;
+    return { ax: p[1] === "r" ? "r" : p[1] === "c" ? "c" : "l", x: X, ay: p[0] === "b" ? "b" : "t", y: p[0] === "m" ? (h.has("y") ? Y : "34%") : Y };
+  }
+  let layout = null;                                     // itpd_queue_layout_2026 (null = link settings)
+  function applyLayout() {
+    BAR = layout && (layout.style === "bar" || layout.style === "ticket") ? layout.style === "bar" : LINK_BAR;
+    if (BAR !== lastBar) { lastBar = BAR; barKey = ""; shownKey = ""; (BAR ? root : bar).classList.remove("on"); }
+  }
+  let lastBar = BAR;
+  function place(el, isBar) {
+    const L = layout || {}, list = isBar ? BAR_POS : TICKET_POS;
+    const sp = layout && list.indexOf(L.pos) >= 0 ? PRESETS[L.pos] : layout && layout.style ? PRESETS[isBar ? "lower" : "ml"] : linkSpot(isBar);
+    const sc = layout && +L.scale > 0 ? Math.max(0.6, Math.min(1.5, +L.scale)) : 1;
+    const dx = layout ? Math.max(-600, Math.min(600, +L.dx || 0)) : 0, dy = layout ? Math.max(-400, Math.min(400, +L.dy || 0)) : 0;
+    const W = window.innerWidth, H = window.innerHeight, w = el.offsetWidth, hgt = el.offsetHeight;
+    const y = typeof sp.y === "string" ? H * parseFloat(sp.y) / 100 : sp.y;
+    const left = (sp.ax === "l" ? sp.x : sp.ax === "r" ? W - sp.x - w : (W - w) / 2) + dx;
+    const top = (sp.ay === "t" ? y : H - y - hgt) + dy;
+    // size grows/shrinks from the edge it's anchored to, so the card stays clear of its neighbours
+    const origin = (sp.ax === "l" ? "left" : sp.ax === "r" ? "right" : "center") + " " + (sp.ay === "t" ? (typeof sp.y === "string" ? "center" : "top") : "bottom");
+    el.style.right = "auto"; el.style.bottom = "auto"; el.style.margin = "0";
+    el.style.left = Math.round(left) + "px"; el.style.top = Math.round(top) + "px";
+    el.style.transformOrigin = origin; el.style.scale = String(sc);
+    if (!el.classList.contains("ready")) requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("ready")));
+  }
+  // preview: a sample card for 10 s (phone ⚡ → 🕒 In-line card → Preview), even when we're not in line
+  const PREVIEW_MS = 10000;
+  function previewState(t) {
+    const at = layout && +layout.previewAt || 0;
+    if (!at || t - at > PREVIEW_MS || t < at - 60000) return null;
+    const since = at - 228000;
+    return { kind: "ride", name: "Seven Dwarfs Mine Train", since, posted: 45, closesAt: since + 5 * 60000, lateStart: false, count: 4, preview: true };
+  }
+
+  const MAX_MS = 3 * 3600000, PARADE_RX = /parade|cavalcade|procession/i;
+  let spot = null, guess = null, now = null;
+
+  const two = n => String(n).padStart(2, "0");
+  function clock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000)), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+    return hh ? hh + ":" + two(mm) + ":" + two(ss) : mm + ":" + two(ss);
+  }
+  const hm = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  // what the card should show right now (or null = hidden)
+  function state(t) {
+    if (!spot || !spot.park) return null;
+    if (now && now.park && spot.park !== now.park) return null;        // the ticket moved to another park
+    if (spot.phase === "line" && spot.ride && spot.lineAt && t - spot.lineAt < MAX_MS) {
+      const g = guess && guess.lineAt === spot.lineAt ? guess : null;
+      const closesAt = (g && g.closesAt) || spot.lineAt + GW * 60000;
+      return { kind: "ride", name: String(spot.ride).replace(/\s*\(.*?\)\s*$/, ""), since: spot.lineAt,
+               posted: g && g.posted ? g.posted : 0, closesAt, lateStart: !!(g && g.lateStart),
+               count: g ? Object.keys(g.guesses || {}).length : 0 };
+    }
+    // 12/4 (Michael): parades get no countdown (when it reaches us depends on where we stand): time waited only
+    const parade = !!(spot.parade || PARADE_RX.test(spot.show || ""));
+    if (spot.phase === "show" && spot.show && t - (spot.waitAt || spot.at || 0) < MAX_MS && !(!parade && spot.showAt && t > spot.showAt + 30 * 60000))
+      return { kind: "show", parade, name: spot.show, since: spot.waitAt || spot.at, showAt: parade ? 0 : (spot.showAt || 0) };
+    return null;
+  }
+
+  let shownKey = "";
+  function paint() {
+    const t = Date.now(); applyLayout();
+    const s = state(t) || previewState(t);
+    place(root, false); place(bar, true);
+    if (!s) { root.classList.remove("on"); bar.classList.remove("on"); shownKey = ""; barKey = ""; return; }
+    if (BAR) return paintBar(s, t);
+    const key = s.kind + "|" + s.name + "|" + s.since;
+    if (key !== shownKey) {                                  // new card: set the fixed parts
+      shownKey = key;
+      root.classList.toggle("ride", s.kind === "ride"); root.classList.toggle("show", s.kind === "show");
+      $("q-stubv").textContent = s.kind === "ride" ? "IN LINE" : s.parade ? "PARADE" : "SHOW";
+      $("q-kind").textContent = s.kind === "ride" ? "IN LINE FOR" : "WAITING FOR";
+      $("q-name").textContent = s.name;
+    }
+    if (s.kind === "ride") {
+      const el = t - s.since;
+      $("q-big").textContent = clock(el); $("q-bigk").textContent = "in line";
+      const showPosted = s.posted && !NOPOSTED;
+      $("q-sub").textContent = showPosted ? "Posted " + s.posted + " min" : "";
+      $("q-bar").classList.toggle("hide", !showPosted);
+      if (showPosted) { const f = el / (s.posted * 60000); $("q-bar").firstChild.style.transform = "scaleX(" + Math.min(1, f) + ")"; root.classList.toggle("over", f > 1); }
+      else root.classList.remove("over");
+      const hideG = NOGUESS || s.lateStart;
+      $("q-guess").classList.toggle("hide", hideG);
+      if (!hideG) {
+        const left = s.closesAt - t, closed = left <= 0;
+        root.classList.toggle("closed", closed);
+        if (!closed) { $("q-gtxt").textContent = "the wait" + (s.count ? " · " + s.count + " in" : "") + " · closes in"; $("q-gt").textContent = clock(left); }
+        else { $("q-gtxt").textContent = "Guesses closed" + (s.count ? " · " + s.count + " in" : ""); $("q-gt").textContent = ""; }
+      }
+    } else {
+      root.classList.remove("closed", "over");
+      $("q-guess").classList.add("hide");
+      if (s.showAt) {
+        const left = s.showAt - t;
+        $("q-big").textContent = left > 0 ? clock(left) : "Now!";
+        $("q-bigk").textContent = left > 0 ? "until showtime" : "starting any moment";
+        $("q-sub").textContent = left > 0 ? "Starts " + hm(s.showAt) : "";
+        const span = Math.max(60000, s.showAt - s.since);
+        $("q-bar").classList.remove("hide"); $("q-bar").firstChild.style.transform = "scaleX(" + Math.min(1, Math.max(0, (t - s.since) / span)) + ")";
+      } else {
+        $("q-big").textContent = clock(t - s.since); $("q-bigk").textContent = "waiting"; $("q-sub").textContent = "";
+        $("q-bar").classList.add("hide");
+      }
+    }
+    root.classList.add("on");
+  }
+
+  async function poll() {
+    if (!URL_ || !TOK) return;
+    try {
+      const r = await fetch(URL_ + "/mget/itpd_location_spot_2026/itpd_guess_2026/itpd_parkoverlay_now_2026/itpd_queue_layout_2026", { headers: { Authorization: "Bearer " + TOK }, cache: "no-store" });
+      const j = await r.json(), v = (j && j.result) || [];
+      const p = x => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
+      if (!TEST) { spot = p(v[0]); guess = p(v[1]); now = p(v[2]); }
+      layout = p(v[3]);
+      if (DEBUG) console.log("queue", spot, guess, now);
+    } catch (e) { if (DEBUG) console.log("queue poll failed", e); }   // keep the last known state
+  }
+
+  // ---- mock-up / test data ----
+  function testSet(which, t0) {
+    const t = Date.now();
+    now = { park: "mk" };
+    if (which === "ride" || which === "closed") {
+      const lineAt = which === "ride" ? t - 3 * 60000 - 48000 : t - 27 * 60000;
+      spot = { park: "mk", land: "Fantasyland", ride: "Seven Dwarfs Mine Train", phase: "line", lineAt };
+      guess = { open: true, ride: spot.ride, park: "mk", lineAt, closesAt: lineAt + GW * 60000, posted: 45,
+                guesses: which === "ride" ? { a: {}, b: {}, c: {}, d: {} } : { a: {}, b: {}, c: {}, d: {}, e: {}, f: {}, g: {} } };
+    } else if (which === "show") {
+      spot = { park: "mk", show: "Mickey's Magical Friendship Faire", phase: "show", waitAt: t - 6 * 60000, showAt: t + 14 * 60000 + 20000 };
+      guess = null;
+    } else if (which === "shownotime") {
+      spot = { park: "hs", show: "Beauty and the Beast - Live on Stage", phase: "show", waitAt: t - 4 * 60000 - 30000, showAt: 0 };
+      now = { park: "hs" }; guess = null;
+    } else if (which === "parade") {
+      spot = { park: "mk", show: "Festival of Fantasy Parade", parade: true, phase: "show", waitAt: t - 9 * 60000 - 12000, showAt: t + 600000 };
+      guess = null;
+    } else { spot = null; guess = null; }
+  }
+  // ---- 12/4 mock-up B: scrolling bar (&style=bar) ----
+  function seg(html) { return '<span class="b-seg">' + html + '</span><span class="b-dot">\u2726</span>'; }
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  function paintBar(s, t) {
+    const closed = s.kind === "ride" && !NOGUESS && !s.lateStart && s.closesAt <= t;
+    const key = [s.kind, s.name, s.since, s.posted, s.showAt, closed, s.lateStart, s.showAt && s.showAt <= t].join("|");
+    if (key !== barKey) {                     // what's in the strip changed: rebuild it and restart the scroll
+      barKey = key;
+      bar.classList.toggle("ride", s.kind === "ride"); bar.classList.toggle("show", s.kind === "show");
+      $("b-label").textContent = s.kind === "ride" ? "IN LINE" : s.parade ? "PARADE" : "SHOWTIME";
+      let h = seg((s.kind === "ride" ? "In line for " : "Waiting for ") + "<b>" + esc(s.name) + "</b>");
+      if (s.kind === "ride") {
+        h += seg('\u23f1 <i class="b-t" data-f="el"></i> in line');
+        if (s.posted && !NOPOSTED) h += seg("Posted wait " + s.posted + " min");
+        if (!NOGUESS && !s.lateStart) h += closed ? seg('Guesses closed<i class="b-c" data-f="cnt"></i>')
+          : seg('Guess the wait: type <em>!guess</em> and your minutes \u00b7 closes in <i class="b-t" data-f="left"></i><i class="b-c" data-f="cnt"></i>');
+      } else if (s.showAt) {
+        h += s.showAt > t ? seg('Starts in <i class="b-t" data-f="show"></i> (' + hm(s.showAt) + ')') : seg("Starting any moment!");
+      } else h += seg('\u23f1 <i class="b-t" data-f="el"></i> waiting so far');
+      // short strips (a show, a parade) are repeated so one copy is at least as wide as the bar: no empty gap while scrolling
+      $("b-track").innerHTML = '<div class="b-run">' + h + '</div>'; fill();
+      const one = $("b-track").firstChild.offsetWidth || 1, win = $("b-track").parentNode.offsetWidth;   // unscaled sizes (12/4c: size S/M/L)
+      const runH = h.repeat(Math.max(1, Math.ceil(win / one)));
+      $("b-track").innerHTML = '<div class="b-run">' + runH + '</div><div class="b-run" aria-hidden="true">' + runH + '</div>';
+      fill();
+      // speed: same pixels per second whatever the length
+      const tr = $("b-track"), w = tr.firstChild.offsetWidth, d = Math.max(12, w / SPEED) + "s";
+      tr.style.animation = "none"; void tr.offsetWidth; tr.style.animation = ""; tr.style.animationDuration = d;
+    }
+    const el = t - s.since;
+    function fill() {
+      document.querySelectorAll("#b-track [data-f]").forEach(e => {
+        const f = e.dataset.f;
+        e.textContent = f === "el" ? clock(t - s.since) : f === "left" ? clock(s.closesAt - t) : f === "show" ? clock(s.showAt - t)
+          : f === "cnt" ? (s.count ? " \u00b7 " + s.count + (s.count === 1 ? " guess in" : " guesses in") : "") : "";
+      });
+    }
+    fill();
+    if (s.kind === "ride" && s.posted && !NOPOSTED) $("b-fill").style.transform = "scaleX(" + Math.min(1, el / (s.posted * 60000)) + ")";
+    else if (s.showAt) $("b-fill").style.transform = "scaleX(" + Math.min(1, Math.max(0, el / Math.max(60000, s.showAt - s.since))) + ")";
+    else $("b-fill").style.transform = "scaleX(0)";
+    bar.classList.add("on");
+  }
+
+  if (TEST) {
+    if (TEST === "cycle") {
+      const seq = ["ride", "closed", "", "show", "parade", ""]; let i = 0;
+      const step = () => { testSet(seq[i % seq.length]); i++; };
+      step(); setInterval(step, 9000);
+    } else testSet(TEST);
+    if (URL_ && TOK) { poll(); setInterval(poll, 3000); }   // 12/4c: test data + the phone's live layout
+  } else { poll(); setInterval(poll, 3000); }
+  paint(); setInterval(paint, 250);
+})();
+</script>
+</body>
+</html>
