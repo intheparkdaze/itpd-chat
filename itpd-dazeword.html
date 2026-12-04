@@ -8,32 +8,75 @@
   (not ride/show scenes). Shows today's Daze Word for about 90 seconds when Michael's phone says so
   (⚡ → 🗝 Daze Word: "Show now" or "Random time"). Quiet viewers enter it on the Daze Word form
   within 24 hours to be counted for attendance (milestone giveaways) without chatting.
-  Baseline look: Broadcast UI/UX restyles. Keep the ids dw-root, dw-word, dw-where, dw-timer and the script.
+  LOOK (Broadcast UI/UX, 12/04): original ITPD ticket style (magenta stub with key + vertical "DAZE WORD",
+  dashed tear line, paper body, DM Mono label, Baloo 2 word, punched-hole countdown strip).
+  PLACEMENT (Michael 12/04): top-centre, 40 px from the top, compact. This shares the top-centre pop-up slot
+  (celebrations, alerts): the pop-up queue should hold them while the Daze Word is up (90 s).
+  Engine unchanged: ids dw-root, dw-word, dw-where, dw-timer, class "on", and the whole script.
 
   Link:  itpd-dazeword.html#url=https://charming-worm-109173.upstash.io&tok=READ_ONLY_TOKEN
          &where=Enter it at the link in the description   (optional: the line under the word)
          &test   (shows a sample word every 20 s; no Upstash)
   Reads Upstash itpd_dazeword_2026 every 3 s: { day, word, showAt (ms), dur (ms) }.
 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Trebuchet MS", system-ui, sans-serif; }
-  #dw-root { position: absolute; left: 50%; top: 9%; transform: translate(-50%, -30px); opacity: 0; transition: opacity .6s, transform .6s;
-             background: #FFF8E7; color: #2B2350; border: 6px solid #2B2350; border-radius: 22px; padding: 22px 46px 20px; text-align: center;
-             box-shadow: 0 10px 30px rgba(0,0,0,.35); min-width: 640px; }
+  :root { --paper:#FFFBF3; --ink:#17152A; --navy:#22306B; --muted:#5E5A73; --gold:#FFD34E; --goldDeep:#B07A00;
+          --mag:#D82A83; --magDeep:#A51E63; --rule:#E2D9C6; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Baloo 2", "Trebuchet MS", system-ui, sans-serif; }
+
+  /* the ticket: top-centre, compact */
+  #dw-root { position: absolute; left: 50%; top: 40px; display: flex; background: var(--paper); border-radius: 16px;
+             box-shadow: 0 0 0 3px var(--mag), 0 10px 26px rgba(0,0,0,.42);
+             opacity: 0; transform: translate(-50%, -18px); transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1); }
   #dw-root.on { opacity: 1; transform: translate(-50%, 0); }
-  .dw-k { font-size: 30px; letter-spacing: .12em; font-weight: 700; color: #7A3FB8; }
-  #dw-word { font-size: 96px; font-weight: 900; letter-spacing: .06em; line-height: 1.05; margin: 6px 0 4px; }
-  #dw-where { font-size: 28px; font-weight: 600; }
-  #dw-timer { height: 8px; background: #E7DFF7; border-radius: 4px; margin-top: 14px; overflow: hidden; }
-  #dw-timer i { display: block; height: 100%; width: 100%; background: #7A3FB8; transform-origin: left; }
+
+  /* stub: key, vertical label, punched hole, dashed tear line */
+  .dw-stub { position: relative; width: 58px; flex-shrink: 0; border-radius: 16px 0 0 16px;
+             background: linear-gradient(180deg, var(--mag), var(--magDeep)); border-right: 3px dashed rgba(255,251,243,.75);
+             display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 0 11px; }
+  .dw-stub svg { width: 30px; height: 30px; }
+  .dw-stub .v { writing-mode: vertical-rl; transform: rotate(180deg); font: 500 15px/1 "DM Mono", monospace; letter-spacing: .22em;
+                color: #FFFBF3; white-space: nowrap; }
+  .dw-stub .hole { width: 14px; height: 14px; border-radius: 50%; background: rgba(0,0,0,.22); }
+
+  .dw-body { position: relative; padding: 14px 30px 14px 22px; min-width: 420px; max-width: 640px; }
+  .dw-k { font: 500 17px/1 "DM Mono", monospace; letter-spacing: .16em; color: var(--magDeep); display: flex; align-items: center; gap: 9px; }
+  .dw-k::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--mag); }
+  #dw-word { font-weight: 800; font-size: 72px; line-height: 1; letter-spacing: .04em; color: var(--ink); white-space: nowrap; margin: 8px 0 2px; }
+  .dw-rule { width: 84px; height: 6px; border-radius: 3px; margin: 4px 0 8px;
+             background: repeating-linear-gradient(90deg, var(--gold) 0 16px, transparent 16px 22px); }
+  #dw-where { font-weight: 700; font-size: 21px; line-height: 1.2; color: var(--navy); max-width: 470px; }
+
+  /* countdown: a perforated strip that drains from the right (the script scales the <i>) */
+  #dw-timer { position: relative; height: 12px; margin-top: 12px; border-radius: 6px; background: #EDE5D6; overflow: hidden; }
+  #dw-timer i { display: block; height: 100%; width: 100%; transform-origin: left; border-radius: 6px;
+                background: linear-gradient(90deg, var(--gold), var(--mag)); transition: transform .25s linear; }
+  #dw-timer::after { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(circle 3px at 7px 50%, var(--paper) 96%, transparent) 0 0 / 17px 100% repeat-x; }
+
+  .dw-chip { position: absolute; right: 16px; top: -12px; background: var(--ink); color: #fff; font: 500 14px/1 "DM Mono", monospace;
+             letter-spacing: .14em; padding: 5px 9px; border-radius: 999px; }
+
+  @media (prefers-reduced-motion: reduce) { #dw-root, #dw-root.on { transition: opacity .3s; transform: translate(-50%, 0); } }
 </style>
 </head>
 <body>
 <div id="dw-root" aria-live="polite">
-  <div class="dw-k">🗝 TODAY'S DAZE WORD</div>
-  <div id="dw-word"></div>
-  <div id="dw-where"></div>
-  <div id="dw-timer"><i></i></div>
+  <div class="dw-stub">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="#FFD34E" stroke-width="5"/><circle cx="16" cy="16" r="3.5" fill="#FFD34E"/><path d="M24 24 L42 42 M34 34 L39 29 M38 38 L42 34" stroke="#FFD34E" stroke-width="5" stroke-linecap="round"/></svg>
+    <div class="v">DAZE WORD</div>
+    <div class="hole"></div>
+  </div>
+  <div class="dw-body">
+    <div class="dw-k">TODAY'S DAZE WORD</div>
+    <div id="dw-word"></div>
+    <div class="dw-rule"></div>
+    <div id="dw-where"></div>
+    <div id="dw-timer"><i></i></div>
+  </div>
+  <div class="dw-chip">ITPD</div>
 </div>
 <script>
 (() => {
