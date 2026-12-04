@@ -12,9 +12,11 @@
   dashed tear line, paper body, DM Mono label, Baloo 2 word, punched-hole countdown strip).
   PLACEMENT (Michael 12/04): top-centre, 40 px from the top, compact. This shares the top-centre pop-up slot
   (celebrations, alerts): the pop-up queue should hold them while the Daze Word is up (90 s).
-  Engine unchanged: ids dw-root, dw-word, dw-where, dw-timer, class "on", and the whole script.
+  Engine (Stream Engineering 12/4): takes the shared top-centre slot (Upstash lock itpd_popup_slot_2026) for its
+  90 s, so celebrations, alerts and the NEW RECORD card wait; waits itself if one of them is up; held during
+  ride/show scenes and while pop-ups are paused. Keep ids dw-root, dw-word, dw-where, dw-timer, class "on".
 
-  Link:  itpd-dazeword.html#url=https://charming-worm-109173.upstash.io&tok=READ_ONLY_TOKEN
+  Link:  itpd-dazeword.html#url=https://charming-worm-109173.upstash.io&tok=READ_WRITE_TOKEN   (12/4: read/write, for the shared slot)
          &where=Enter it at the link in the description   (optional: the line under the word)
          &test   (shows a sample word every 20 s; no Upstash)
   Reads Upstash itpd_dazeword_2026 every 3 s: { day, word, showAt (ms), dur (ms) }.
@@ -82,10 +84,56 @@
 (() => {
   const h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
   const URL_ = (h.get("url") || "").replace(/\/+$/, ""), TOK = h.get("tok") || "", TEST = h.has("test");
-  const WHERE = h.get("where") || "Enter it on the Daze Word form (link in the description) to be counted 💛";
+  const WHERE = h.get("where") || "Enter it on the Daze Word form (link in the description) to be counted \ud83d\udc9b";
   const $ = (id) => document.getElementById(id);
   $("dw-where").textContent = WHERE;
-  let cur = null;
+  // ---- 12/3 POP-UP GATE (Stream Engineering): the top-centre spot is shared by the alerts, the
+  // records overlay's NEW RECORD card and the pop-up overlay's celebrations. Before showing, wait
+  // until (1) no ride/show/BRB/offline scene is on air (OBS tells this page when its scene isn't on
+  // air; the phone also writes the on-air scene to itpd_scene_2026), (2) the phone's "Pause all
+  // pop-ups" is off, and (3) a short Upstash lock (itpd_popup_slot_2026) is free. If Upstash can't
+  // be reached, the card shows anyway rather than being lost.
+  function makePopGate(base, tok, who){
+    var g = { obsActive: true, scene: "", paused: false };
+    var RX = /show|ride|concert|brb|offline|low.?bitrate|starting|ending|commercial/i;
+    addEventListener("obsSourceActiveChanged", function(e){ g.obsActive = !!(e.detail && e.detail.active); });
+    function up(cmds){
+      return fetch(base + "/pipeline", { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(cmds) })
+        .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function(r){ return r.map(function(x){ return x.result; }); });
+    }
+    function refresh(){
+      if (!base || !tok) return;
+      up([["GET", "itpd_scene_2026"], ["GET", "itpd_popups_ctl_2026"]]).then(function(r){
+        var s = null, c = null; try { s = JSON.parse(r[0] || "null"); c = JSON.parse(r[1] || "null"); } catch (e) {}
+        g.scene = s && Date.now() - (s.at || 0) < 12 * 3600000 ? String(s.scene || "") : "";
+        g.paused = !!(c && c.paused);
+      }).catch(function(){});
+    }
+    refresh(); setInterval(refresh, 3000);
+    g.held = function(){ return !g.obsActive || g.paused || RX.test(g.scene); };
+    g.acquire = function(ms){
+      return new Promise(function(res){
+        (function tryIt(){
+          if (g.held()) return setTimeout(tryIt, 1000);
+          if (!base || !tok) return res();
+          up([["SET", "itpd_popup_slot_2026", who + ":" + Date.now(), "NX", "PX", String(ms + 1200)]])
+            .then(function(r){ if (r[0] === "OK") res(); else setTimeout(tryIt, 1000); })
+            .catch(function(){ res(); });
+        })();
+      });
+    };
+    return g;
+  }
+
+  // 12/4 (Stream Engineering): the Daze Word sits in the shared top-centre slot (Michael 12/4), so it
+  // takes the slot for its 90 s: celebrations, alerts and the NEW RECORD card wait until it's gone.
+  // If one of them is up when the word comes due, the word waits for it, then still gets its full
+  // 90 s. It never shows while a ride/show scene is on air or pop-ups are paused (it waits).
+  // Needs the READ/WRITE token in the link (the slot is a short Upstash lock); with a read-only
+  // token it still shows on time, just without making the others wait.
+  const gate = TEST ? null : makePopGate(URL_, TOK, "dazeword");
+  let cur = null, startedFor = 0, startedAt = 0, waiting = false;
   async function poll() {
     if (TEST) { const t = Date.now(), base = t - (t % 20000); cur = { word: "CHURRO", showAt: base, dur: 12000 }; return; }
     if (!URL_ || !TOK) return;
@@ -95,11 +143,25 @@
     } catch (e) {}
   }
   function paint() {
-    const now = Date.now(), on = !!(cur && cur.word && cur.showAt && now >= cur.showAt && now < cur.showAt + (cur.dur || 90000));
+    const now = Date.now(), dur = (cur && cur.dur) || 90000;
+    const due = !!(cur && cur.word && cur.showAt && now >= cur.showAt);
+    if (!due) { startedFor = 0; }
+    // a new word came due: wait for the slot (and no ride scene), then start the 90 s
+    if (due && startedFor !== cur.showAt && !waiting && now < cur.showAt + Math.max(dur, 1000) + 30 * 60000) {
+      if (TEST) { startedFor = cur.showAt; startedAt = cur.showAt; }
+      else {
+        waiting = true; const forShow = cur.showAt;
+        gate.acquire(dur).then(() => { waiting = false; if (cur && cur.showAt === forShow) { startedFor = forShow; startedAt = Date.now(); } });
+      }
+    }
+    // the phone's "Cancel / hide" shortens dur: then it goes as soon as that time is up
+    // normally 90 s from when it actually started; a shortened dur means the phone hid it at showAt + dur
+    const endAt = startedFor && cur && startedFor === cur.showAt ? (dur < 90000 && !TEST ? cur.showAt + dur : startedAt + dur) : 0;
+    const on = !!(endAt && now < endAt && (TEST || !gate.held()));
     $("dw-root").classList.toggle("on", on);
     if (on) {
       $("dw-word").textContent = String(cur.word).toUpperCase();
-      $("dw-timer").firstElementChild.style.transform = "scaleX(" + Math.max(0, 1 - (now - cur.showAt) / (cur.dur || 90000)) + ")";
+      $("dw-timer").firstElementChild.style.transform = "scaleX(" + Math.max(0, (endAt - now) / dur) + ")";
     }
   }
   poll(); setInterval(poll, 3000); setInterval(paint, 250);
