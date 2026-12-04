@@ -208,6 +208,27 @@ button{font:inherit;color:inherit}
 .card input[type=text],.card input[type=password]{width:100%;padding:12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem}
 .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .btn{flex:1;min-width:120px;padding:12px;border-radius:10px;border:2px solid var(--line);background:transparent;font-weight:700}
+/* 12/4d: Stream tools menu (fits the phone: grid buttons may shrink below 120 px) */
+#tools{border:2px solid var(--line);border-radius:12px;margin:0 0 12px;overflow:hidden}
+#toolsHead{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px;background:transparent;border:0;font-weight:800;font-size:1.05rem;color:inherit;text-align:left}
+#toolsHead small{font-weight:600;opacity:.7}
+#toolsBody{padding:0 8px 8px}
+#tools.shut #toolsBody{display:none}
+#tools .tool-btn{display:block;width:100%;margin:0 0 8px;font-size:1.02rem;min-width:0}
+#tools .tool-box{border:2px solid var(--line);border-radius:12px;padding:0;margin:0 0 8px;overflow:hidden}
+#tools .tool-fold{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:11px 10px;background:transparent;border:0;color:inherit;text-align:left;font-size:.92rem}
+#tools .tool-fold .fa{flex-shrink:0}
+#tools .tool-in{padding:0 8px 8px;display:none}
+#tools .tool-box.open .tool-in{display:block}
+#tools .g2,#tools .g4{display:grid;gap:6px}
+#tools .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+#tools .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tools .g2 .btn,#tools .g4 .btn,#tools .tool-in .btn{min-width:0;padding:10px 6px;overflow-wrap:anywhere}
+#tools .tool-edit{display:block;width:100%;padding:8px;background:transparent;border:0;font-size:.85rem;opacity:.75;color:inherit}
+#toolsPick{border-top:1px dashed var(--line);padding:6px 4px 2px}
+#toolsPick label{display:flex;align-items:center;gap:10px;padding:8px 2px;font-weight:600}
+#toolsPick input{width:22px;height:22px}
+#tools [data-tool].tool-off{display:none!important}
 .btn.primary{background:var(--tw);border-color:var(--tw);color:#fff}
 .check{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:.95rem}
 .check input{width:22px;height:22px}
@@ -527,43 +548,55 @@ button{font:inherit;color:inherit}
 <div id="quick" role="dialog" aria-modal="true" aria-labelledby="quickTitle">
   <div class="card">
     <button class="btn primary" id="hypeBtn" style="display:none;width:100%;margin:0 0 10px;font-size:1.05rem">&#x1F3C1; Race to 2K!</button>
-    <button class="btn" id="gdsBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F381; Gift Drive numbers</button>
-    <button class="btn" id="driveBtn" style="display:none">&#x1F381; Holiday Gift Drive controls (retired)</button>
-    <button class="btn" id="wkBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F6B6; World Showcase walk</button>
-    <button class="btn" id="dwBtn" style="width:100%;margin:0 0 8px;font-size:1.05rem">&#x1F5DD; Daze Word</button>
-    <div id="popBox" style="border:2px solid var(--line);border-radius:12px;padding:8px;margin:0 0 10px">
-      <div class="small" style="margin-bottom:6px"><b>&#x1FA67; On-screen pop-ups</b> <span id="popState"></span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-        <button class="btn" id="popSoc">Show socials now</button>
-        <button class="btn" id="popDrive">Show drive now</button>
-        <button class="btn" id="popPin">Pin drive window: OFF</button>
-        <button class="btn" id="popPause">Pause all pop-ups: OFF</button>
+    <!-- 12/4d: 🧰 Stream tools: one fold-away menu; ✏️ picks which tools show on this phone -->
+    <div id="tools">
+      <button type="button" id="toolsHead" aria-expanded="true"><span>&#x1F9F0; Stream tools <small id="toolsCount"></small></span><span id="toolsArrow">&#x25BE;</span></button>
+      <div id="toolsBody">
+        <button class="btn tool-btn" data-tool="gds" id="gdsBtn">&#x1F381; Gift Drive numbers</button>
+        <button class="btn" id="driveBtn" style="display:none">&#x1F381; Holiday Gift Drive controls (retired)</button>
+        <button class="btn tool-btn" data-tool="walk" id="wkBtn">&#x1F6B6; World Showcase walk</button>
+        <button class="btn tool-btn" data-tool="dw" id="dwBtn">&#x1F5DD; Daze Word</button>
+        <div class="tool-box" data-tool="pop" id="popBox">
+          <button type="button" class="tool-fold" data-fold="pop" aria-expanded="false"><span><b>&#x1FA67; On-screen pop-ups</b> <span id="popState"></span></span><span class="fa">&#x25B8;</span></button>
+          <div class="tool-in" data-fold-body="pop">
+            <div class="g2">
+              <button class="btn" id="popSoc">Show socials now</button>
+              <button class="btn" id="popDrive">Show drive now</button>
+              <button class="btn" id="popPin">Pin drive window: OFF</button>
+              <button class="btn" id="popPause">Pause all pop-ups: OFF</button>
+            </div>
+          </div>
+        </div>
+        <div class="tool-box" data-tool="ql" id="qlBox">
+          <button type="button" class="tool-fold" data-fold="ql" aria-expanded="false"><span><b>&#x1F552; In-line card</b> <span id="qlState"></span></span><span class="fa">&#x25B8;</span></button>
+          <div class="tool-in" data-fold-body="ql">
+            <div id="qlLookRow" class="g2" style="margin-bottom:6px">
+              <button class="btn" data-ql-look="ticket">Look: Ticket</button>
+              <button class="btn" data-ql-look="bar">Look: Bar</button>
+            </div>
+            <div class="small" style="margin:2px 0 4px">Spot</div>
+            <div id="qlPosRow" class="g2" style="margin-bottom:6px"></div>
+            <div class="small" style="margin:2px 0 4px">Nudge (10 px a tap) and size</div>
+            <div class="g4" style="margin-bottom:6px">
+              <button class="btn" data-ql-nudge="0,-10" aria-label="Up">&#x2191;</button>
+              <button class="btn" data-ql-nudge="0,10" aria-label="Down">&#x2193;</button>
+              <button class="btn" data-ql-nudge="-10,0" aria-label="Left">&#x2190;</button>
+              <button class="btn" data-ql-nudge="10,0" aria-label="Right">&#x2192;</button>
+            </div>
+            <div class="g4" style="margin-bottom:6px">
+              <button class="btn" data-ql-scale="0.85">S</button>
+              <button class="btn" data-ql-scale="1">M</button>
+              <button class="btn" data-ql-scale="1.15">L</button>
+              <button class="btn" id="qlReset">Reset</button>
+            </div>
+            <button class="btn" id="qlPreview" style="width:100%">Preview 10 s</button>
+          </div>
+        </div>
+        <button class="btn tool-btn" data-tool="boss" id="bossBtn">&#x2694;&#xFE0F; Boss Battle controls</button>
+        <button type="button" class="tool-edit" id="toolsEdit">&#x270F;&#xFE0F; Choose which tools show</button>
+        <div id="toolsPick" style="display:none"></div>
       </div>
     </div>
-    <div id="qlBox" style="border:2px solid var(--line);border-radius:12px;padding:8px;margin:0 0 10px">
-      <div class="small" style="margin-bottom:6px"><b>&#x1F552; In-line card</b> <span id="qlState"></span></div>
-      <div id="qlLookRow" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
-        <button class="btn" data-ql-look="ticket">Look: Ticket</button>
-        <button class="btn" data-ql-look="bar">Look: Bar</button>
-      </div>
-      <div class="small" style="margin:2px 0 4px">Spot</div>
-      <div id="qlPosRow" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px"></div>
-      <div class="small" style="margin:2px 0 4px">Nudge (10 px a tap) and size</div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px">
-        <button class="btn" data-ql-nudge="0,-10" aria-label="Up">&#x2191;</button>
-        <button class="btn" data-ql-nudge="0,10" aria-label="Down">&#x2193;</button>
-        <button class="btn" data-ql-nudge="-10,0" aria-label="Left">&#x2190;</button>
-        <button class="btn" data-ql-nudge="10,0" aria-label="Right">&#x2192;</button>
-        <button class="btn" id="qlReset">Reset</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:6px">
-        <button class="btn" data-ql-scale="0.85">S</button>
-        <button class="btn" data-ql-scale="1">M</button>
-        <button class="btn" data-ql-scale="1.15">L</button>
-        <button class="btn" id="qlPreview">Preview 10 s</button>
-      </div>
-    </div>
-    <button class="btn" id="bossBtn" style="width:100%;margin:0 0 10px;font-size:1.05rem">&#x2694;&#xFE0F; Boss Battle controls</button>
     <h2 id="quickTitle">Quick messages</h2>
     <div class="small" style="margin:4px 0 2px">Post to:
       <label style="margin-left:6px"><input type="radio" name="qdest" value="youtube"> YouTube</label>
@@ -600,7 +633,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-04c (🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-04d (🧰 Stream tools menu: folds away, pick which tools show; 🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -3095,6 +3128,53 @@ button{font:inherit;color:inherit}
   $("popPause").addEventListener("click", function(){ popSave({ paused:!pop.paused }, pop.paused ? "Pop-ups back on (anything waiting plays now)." : "All pop-ups paused: nothing pops up (they wait) until you switch this off."); });
   $("quickBtn").addEventListener("click", popLoad);
   setTimeout(popLoad, 2000);
+
+  // 12/4d: 🧰 STREAM TOOLS menu. Folds away (remembered on this phone); ✏️ "Choose which tools show" ticks
+  // tools on/off for this phone (localStorage itpd_phone_tools). Hiding a tool only hides its button here:
+  // anything already on screen keeps running. Boss Battle and the walk start hidden (not in use 12/4).
+  var TOOLS = [["gds","\ud83c\udf81 Gift Drive numbers"],["walk","\ud83d\udeb6 World Showcase walk"],["dw","\ud83d\udddd Daze Word"],["pop","\ud83e\ude67 On-screen pop-ups"],["ql","\ud83d\udd52 In-line card"],["boss","\u2694\ufe0f Boss Battle"]];
+  var TOOLS_OFF_DEFAULT = { walk:true, boss:true };
+  function lsGet(k, d){ try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch(e){ return d; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  var toolsSet = lsGet("itpd_phone_tools", null) || { off: TOOLS_OFF_DEFAULT, shut: false, open: {} };
+  toolsSet.off = toolsSet.off || {}; toolsSet.open = toolsSet.open || {};
+  function toolsPaint(){
+    $("tools").classList.toggle("shut", !!toolsSet.shut);
+    $("toolsHead").setAttribute("aria-expanded", toolsSet.shut ? "false" : "true");
+    $("toolsArrow").textContent = toolsSet.shut ? "\u25b8" : "\u25be";
+    var on = 0;
+    TOOLS.forEach(function(t){
+      var off = !!toolsSet.off[t[0]]; if (!off) on++;
+      Array.prototype.forEach.call(document.querySelectorAll('#tools [data-tool="' + t[0] + '"]'), function(el){ el.classList.toggle("tool-off", off); });
+    });
+    $("toolsCount").textContent = "(" + on + " of " + TOOLS.length + ")";
+    Array.prototype.forEach.call(document.querySelectorAll("#tools .tool-box"), function(b){
+      var k = b.getAttribute("data-tool"), open = !!toolsSet.open[k];
+      b.classList.toggle("open", open);
+      var f = b.querySelector(".tool-fold"); f.setAttribute("aria-expanded", open ? "true" : "false"); f.querySelector(".fa").textContent = open ? "\u25be" : "\u25b8";
+    });
+  }
+  function toolsSave(){ lsSet("itpd_phone_tools", toolsSet); toolsPaint(); }
+  $("toolsHead").addEventListener("click", function(){ toolsSet.shut = !toolsSet.shut; toolsSave(); });
+  Array.prototype.forEach.call(document.querySelectorAll("#tools .tool-fold"), function(f){ f.addEventListener("click", function(){
+    var k = f.getAttribute("data-fold"); toolsSet.open[k] = !toolsSet.open[k]; toolsSave();
+  }); });
+  $("toolsEdit").addEventListener("click", function(){
+    var box = $("toolsPick"), show = box.style.display === "none";
+    box.textContent = "";
+    if (show) {
+      var hint = document.createElement("div"); hint.className = "small"; hint.textContent = "Ticked tools show here. Hiding one doesn\u2019t stop anything already on screen. Saved on this phone.";
+      box.appendChild(hint);
+      TOOLS.forEach(function(t){
+        var lab = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !toolsSet.off[t[0]];
+        cb.addEventListener("change", function(){ if (cb.checked) delete toolsSet.off[t[0]]; else toolsSet.off[t[0]] = true; toolsSave(); });
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(t[1])); box.appendChild(lab);
+      });
+    }
+    box.style.display = show ? "" : "none";
+    $("toolsEdit").textContent = show ? "\u2714\ufe0f Done" : "\u270f\ufe0f Choose which tools show";
+  });
+  toolsPaint();
 
   // 12/4c: 🕒 IN-LINE CARD placement (itpd-queue.html). Writes Upstash itpd_queue_layout_2026
   // { style, pos, dx, dy, scale, previewAt }; the overlay reads it every 3 s and glides there.
