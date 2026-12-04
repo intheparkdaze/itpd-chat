@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daze Points · In The Park Daze</title>
+<!--
+  ITPD DAZE POINTS (public page, 12/4, Stream Engineering; look → Broadcast UI/UX, wording → Community Manager)
+  Viewers look up anyone's Daze Points, rank and streak, and see this month's top 10.
+  Talks only to the "ITPD Daze Points lookup" Apps Script (paste its /exec URL below). No Upstash token here.
+  While the admin page has "Viewers can see Daze Points" off, the page says "coming soon".
+  &test (or ?test) shows sample data without the Apps Script.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#FFFBF3; --ink:#17152A; --navy:#22306B; --muted:#5E5A73; --gold:#FFD34E; --goldDeep:#B07A00;
+          --teal:#1A9C9C; --tealDeep:#11706F; --mag:#D82A83; --magDeep:#A51E63; --line:#E2D9C6; --bg:#F3EDE1; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#211F33; --ink:#F6F1E7; --navy:#B9C6FF; --muted:#B5AFC8; --line:#3A3752; --bg:#15131F; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Baloo 2", "Trebuchet MS", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 18px 16px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .star { width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(180deg, var(--teal), var(--tealDeep)); display: grid; place-items: center; font-size: 28px; flex-shrink: 0; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.05; }
+  .sub { color: var(--muted); font-weight: 600; }
+  .card { background: var(--paper); border: 2px solid var(--line); border-radius: 16px; padding: 14px; margin: 0 0 14px; }
+  .lbl { font: 500 13px/1 "DM Mono", monospace; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=text] { flex: 1 1 200px; min-width: 0; font: 600 18px "Baloo 2", system-ui, sans-serif; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: transparent; color: var(--ink); }
+  .seg { display: flex; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--ink); font: 700 15px "Baloo 2", sans-serif; padding: 8px 12px; cursor: pointer; }
+  .seg button.on { background: var(--ink); color: var(--paper); }
+  .go { border: 0; border-radius: 12px; background: var(--mag); color: #fff; font: 800 18px "Baloo 2", sans-serif; padding: 10px 18px; cursor: pointer; }
+  .me { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; padding: 10px 0; border-top: 1px dashed var(--line); }
+  .me:first-child { border-top: 0; }
+  .me .n { font-weight: 800; font-size: 22px; overflow-wrap: anywhere; }
+  .me .p { font: 500 34px/1 "DM Mono", monospace; color: var(--navy); text-align: right; }
+  .me .d { color: var(--muted); font-weight: 600; grid-column: 1 / -1; }
+  .pill { display: inline-block; font: 500 12px/1 "DM Mono", monospace; padding: 4px 7px; border-radius: 999px; background: var(--ink); color: var(--paper); margin-left: 6px; vertical-align: middle; }
+  .pill.tw { background: #6B3FD4; color: #fff; } .pill.yt { background: #C4302B; color: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 4px; border-top: 1px dashed var(--line); font-weight: 700; }
+  tr:first-child td { border-top: 0; }
+  td.r { width: 44px; font: 500 16px "DM Mono", monospace; color: var(--muted); }
+  td.pts { text-align: right; font: 500 18px "DM Mono", monospace; color: var(--navy); white-space: nowrap; }
+  td.nm { overflow-wrap: anywhere; }
+  tr.gold td.r { color: var(--goldDeep); }
+  ul { margin: 0; padding-left: 20px; } li { margin: 3px 0; font-weight: 600; }
+  .note { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .msg { color: var(--muted); font-weight: 700; padding: 6px 0; }
+  .soon { text-align: center; padding: 28px 12px; font-size: 20px; font-weight: 800; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="star" aria-hidden="true">&#x2B50;</div>
+    <div><h1>Daze Points</h1><div class="sub">In The Park Daze · <span id="month">this month</span></div></div>
+  </header>
+
+  <div id="soon" class="card soon" hidden>Daze Points are coming soon! &#x1F49B;<div class="note" style="margin-top:6px">Keep hanging out with us on stream.</div></div>
+
+  <div id="live">
+    <div class="card">
+      <div class="lbl">Look someone up</div>
+      <form id="f">
+        <input id="q" type="text" placeholder="Your chat name (e.g. @lettucelover)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Chat name">
+        <div class="seg" role="group" aria-label="Platform">
+          <button type="button" data-p="youtube" class="on">YouTube</button><button type="button" data-p="twitch">Twitch</button>
+        </div>
+        <button class="go" type="submit">Look up</button>
+      </form>
+      <div id="res" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">Top 10 this month</div>
+      <table id="top"><tr><td class="msg">Loading…</td></tr></table>
+      <div class="note" id="reset" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">How to earn</div>
+      <ul id="earn"></ul>
+      <div class="note" id="mult" style="margin-top:8px"></div>
+    </div>
+
+    <div class="note" style="padding:0 4px">Daze Points are just for fun on our streams. They can't be bought, have no cash value and can't be traded for prizes. Points reset at the start of every month; streaks keep going. Typed !optout in chat? Then you aren't counted.</div>
+  </div>
+</main>
+<script>
+(() => {
+  // ↓↓↓ paste the Apps Script web app URL (ends in /exec) here
+  const API = "PASTE_APPS_SCRIPT_URL_HERE";
+  const qs = new URLSearchParams(location.search.slice(1) + "&" + location.hash.slice(1));
+  const TEST = qs.has("test");
+  const $ = id => document.getElementById(id);
+  let plat = "youtube";
+  try { const p = localStorage.getItem("itpd_points_plat"); if (p === "twitch" || p === "youtube") plat = p; } catch (e) {}
+  const segs = document.querySelectorAll(".seg button");
+  function paintSeg() { segs.forEach(b => b.classList.toggle("on", b.dataset.p === plat)); }
+  segs.forEach(b => b.addEventListener("click", () => { plat = b.dataset.p; paintSeg(); try { localStorage.setItem("itpd_points_plat", plat); } catch (e) {} }));
+  paintSeg();
+  try { const last = localStorage.getItem("itpd_points_me"); if (last) $("q").value = last; } catch (e) {}
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const num = n => Number(n || 0).toLocaleString();
+  const pill = p => '<span class="pill ' + (p === "twitch" ? "tw" : "yt") + '">' + (p === "twitch" ? "Twitch" : "YouTube") + "</span>";
+  const monthName = mo => { const [y, m] = mo.split("-").map(Number); return new Date(y, m - 1, 15).toLocaleString([], { month: "long", year: "numeric" }); };
+
+  // sample data for &test
+  const SAMPLE = { ok: true, month: "2026-12", resetAt: Date.UTC(2027, 0, 1, 9), people: 37,
+    top: [["@lettucelover", 2310], ["@churrochamp", 1985], ["DazeFan_TV", 1640, "twitch"], ["@monorailmom", 1420], ["@skylinersam", 1300],
+          ["@dolewhipdan", 1180], ["@ropedroprita", 990], ["@castlecam", 870], ["parkpal99", 760, "twitch"], ["@fastfeet", 640]]
+          .map((r, i) => ({ n: r[0], p: r[1], plat: r[2] || "youtube", rank: i + 1 })),
+    earn: { show: 50, chat10: 10, chatMaxMin: 180, dazeword: 25, icon: 25, streakStep: 10, streakMax: 100, guessBest: 100, guessNear: 25, guessNearMin: 3, first: 100, kind: 25 },
+    mult: [{ plat: "youtube", lv: "Daze Insider", x: 1.5 }, { plat: "youtube", lv: "Daze Supporter", x: 1.25 }, { plat: "twitch", lv: "Tier 2 & 3", x: 1.5 }, { plat: "twitch", lv: "Tier 1", x: 1.25 }] };
+
+  async function call(params) {
+    if (TEST) {
+      if (params.a === "me") { const q = String(params.q || "").replace(/^@/, "").toLowerCase(); const r = SAMPLE.top.find(t => t.n.replace(/^@/, "").toLowerCase() === q);
+        return { ok: true, month: SAMPLE.month, found: r ? [Object.assign({ streak: 6, lv: "Daze Supporter", x: 1.25 }, r)] : [], maybe: q ? SAMPLE.top.filter(t => t.n.toLowerCase().includes(q)).map(t => t.n).slice(0, 5) : [] }; }
+      return SAMPLE;
+    }
+    if (!/^https:\/\/script\.google\.com\//.test(API)) throw new Error("The page isn't connected yet.");
+    const r = await fetch(API + "?" + new URLSearchParams(params).toString(), { cache: "no-store" });
+    const j = await r.json(); if (!j.ok) throw new Error("busy"); return j;
+  }
+
+  function showSoon() { $("soon").hidden = false; $("live").hidden = true; }
+
+  async function loadTop() {
+    try {
+      const j = await call({ a: "top" });
+      if (j.soon) return showSoon();
+      $("month").textContent = monthName(j.month);
+      $("top").innerHTML = (j.top || []).length ? j.top.map(r => '<tr class="' + (r.rank <= 3 ? "gold" : "") + '"><td class="r">#' + r.rank + '</td><td class="nm">' + esc(r.n) + pill(r.plat) + '</td><td class="pts">' + num(r.p) + "</td></tr>").join("")
+        : '<tr><td class="msg">Nobody yet this month. Be the first!</td></tr>';
+      const days = Math.max(0, Math.ceil((j.resetAt - Date.now()) / 86400000));
+      $("reset").textContent = (j.people ? j.people + " people have points this month. " : "") + "New month starts in " + days + (days === 1 ? " day." : " days.");
+      const E = j.earn || {};
+      const rows = [
+        [E.show, "for each stream you're with us (chat, or enter the Daze Word)"],
+        [E.chat10, "for every 10 minutes you're chatting (up to " + Math.round((E.chatMaxMin || 0) / 60) + " hours a stream)"],
+        [E.streakStep, "extra per stream in a row (up to +" + (E.streakMax || 0) + "): miss one and it starts over"],
+        [E.dazeword, "for the Daze Word"],
+        [E.guessBest, "for the closest !guess the wait (" + (E.guessNear || 0) + " if you're within " + (E.guessNearMin || 0) + " minutes)"],
+        [E.first, "for your very first visit"],
+        [E.kind, "when a mod gives you a kindness award"]
+      ].filter(r => +r[0] > 0);
+      $("earn").innerHTML = rows.map(r => "<li><b>+" + num(r[0]) + "</b> " + esc(r[1]) + "</li>").join("");
+      const m = (j.mult || []).filter(x => x.lv && +x.x > 1);
+      $("mult").textContent = m.length ? "Members earn faster: " + m.map(x => x.lv + " " + x.x + "×").join(", ") + "." : "";
+    } catch (e) { $("top").innerHTML = '<tr><td class="msg">' + esc(e.message === "busy" ? "Couldn't load right now. Try again in a minute." : e.message) + "</td></tr>"; }
+  }
+
+  $("f").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const q = $("q").value.trim(); if (!q) return;
+    try { localStorage.setItem("itpd_points_me", q); } catch (e) {}
+    $("res").innerHTML = '<div class="msg">Looking…</div>';
+    try {
+      const j = await call({ a: "me", q, p: plat });
+      if (j.soon) return showSoon();
+      if (j.found && j.found.length) {
+        $("res").innerHTML = j.found.map(r => '<div class="me"><div class="n">' + esc(r.n) + pill(r.plat) + '</div><div class="p">' + num(r.p) + '</div><div class="d">Rank #' + r.rank
+          + (r.streak > 1 ? " · 🔥 " + r.streak + " streams in a row" : r.streak === 1 ? " · streak: 1 stream" : "")
+          + (r.lv && r.x > 1 ? " · " + esc(r.lv) + " (" + r.x + "×)" : "") + "</div></div>").join("");
+      } else if (j.maybe && j.maybe.length) {
+        $("res").innerHTML = '<div class="msg">Not found exactly. Did you mean:</div>' + j.maybe.map(n => '<button type="button" class="seg" style="margin:4px 6px 0 0;padding:6px 10px;font:700 15px \'Baloo 2\',sans-serif;background:transparent;color:inherit;cursor:pointer" data-n="' + esc(n) + '">' + esc(n) + "</button>").join("");
+        $("res").querySelectorAll("[data-n]").forEach(b => b.addEventListener("click", () => { $("q").value = b.dataset.n; $("f").requestSubmit(); }));
+      } else $("res").innerHTML = '<div class="msg">No Daze Points yet for that name this month. Chat with us on stream (or enter the Daze Word) to start earning!</div>';
+    } catch (e) { $("res").innerHTML = '<div class="msg">' + esc(e.message === "busy" ? "Couldn't look that up right now. Try again in a minute." : e.message) + "</div>"; }
+  });
+
+  loadTop();
+  if ($("q").value) $("f").requestSubmit();
+})();
+</script>
+</body>
+</html>

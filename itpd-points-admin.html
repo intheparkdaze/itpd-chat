@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Daze Points admin · ITPD</title>
+<!--
+  ITPD DAZE POINTS ADMIN (12/4, Stream Engineering). For Michael only.
+  Works from GitHub Pages or straight from the home PC. The Upstash address and READ/WRITE token are typed in
+  once and kept only in this browser (localStorage), never in the page or on GitHub.
+  Tabs: Balances (everyone, any month, search, sort, a person's history, add/take points with a note),
+        Settings (on/off, viewers can see it, page link, every earning number, member multipliers),
+        Checks (stream days, member badge samples to tune the multipliers).
+  Everything the Daze Bot, the Daze Word form and the public page use comes from itpd_points_config_2026,
+  so a change here applies within a minute, no new files needed. Rewards (phase 2) are kept as they are.
+-->
+<style>
+  :root { --bg:#F3EDE1; --paper:#FFFBF3; --ink:#17152A; --muted:#5E5A73; --line:#E2D9C6; --acc:#1A9C9C; --mag:#D82A83; --ok:#2E7D32; --bad:#B3261E; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#15131F; --paper:#211F33; --ink:#F6F1E7; --muted:#B5AFC8; --line:#3A3752; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px 16px 60px; }
+  h1 { font-size: 24px; margin: 4px 0 10px; }
+  .card { background: var(--paper); border: 2px solid var(--line); border-radius: 14px; padding: 12px; margin: 0 0 12px; }
+  .tabs { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
+  .tabs button, .btn { border: 2px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; font-size: 15px; }
+  .tabs button.on, .btn.pri { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn.warn { border-color: var(--mag); color: var(--mag); }
+  input, select { font: inherit; padding: 7px 9px; border-radius: 9px; border: 2px solid var(--line); background: transparent; color: var(--ink); min-width: 0; }
+  input[type=number] { width: 90px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .small { font-size: 13px; color: var(--muted); }
+  .stat { display: inline-block; margin-right: 18px; } .stat b { font-size: 22px; display: block; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { cursor: pointer; font-size: 13px; color: var(--muted); user-select: none; white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.pick { cursor: pointer; } tr.pick:hover td { background: rgba(26,156,156,.08); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px 14px; }
+  .grid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .msg { font-weight: 700; } .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  .wrap { overflow-x: auto; }
+  code { font-size: 12px; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  dialog { border: 2px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); width: min(680px, 94vw); padding: 14px; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+</style>
+</head>
+<body>
+<main>
+  <h1>&#x2B50; Daze Points admin</h1>
+
+  <div class="card" id="setup">
+    <div class="small">Upstash address and READ/WRITE token. Kept only in this browser.</div>
+    <div class="row" style="margin-top:6px">
+      <input id="uUrl" type="text" placeholder="https://….upstash.io" style="flex:2 1 240px" autocomplete="off" spellcheck="false">
+      <input id="uTok" type="password" placeholder="read/write token" style="flex:2 1 200px" autocomplete="off">
+      <button class="btn pri" id="uSave">Save</button>
+    </div>
+    <div class="msg" id="uMsg" style="margin-top:6px"></div>
+  </div>
+
+  <div id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button data-tab="bal" class="on">Balances</button><button data-tab="set">Settings</button><button data-tab="chk">Checks</button>
+      <button class="btn" id="changeKey" style="margin-left:auto">Change token</button>
+    </div>
+
+    <section data-pane="bal">
+      <div class="card">
+        <div class="row">
+          <select id="month" aria-label="Month"></select>
+          <input id="find" type="text" placeholder="Search a name" style="flex:1 1 160px">
+          <select id="pf" aria-label="Platform"><option value="">YouTube + Twitch</option><option value="youtube">YouTube</option><option value="twitch">Twitch</option></select>
+          <button class="btn" id="reload">Refresh</button>
+        </div>
+        <div style="margin-top:10px" id="stats"></div>
+      </div>
+      <div class="card wrap">
+        <table id="tbl"><thead><tr>
+          <th data-s="rank">#</th><th data-s="n">Name</th><th data-s="plat">Where</th><th data-s="p" style="text-align:right">Points</th>
+          <th data-s="streak" style="text-align:right">Streak</th><th data-s="lv">Member</th><th data-s="at">Last seen</th>
+        </tr></thead><tbody></tbody></table>
+        <div class="small" style="margin-top:6px">Tap a person for their history and to add or take points.</div>
+      </div>
+    </section>
+
+    <section data-pane="set" hidden>
+      <div class="card">
+        <label class="row"><input type="checkbox" id="sOn"> <b>Daze Points on</b> <span class="small">(off = nothing is counted)</span></label>
+        <label class="row" style="margin-top:6px"><input type="checkbox" id="sPub"> <b>Viewers can see Daze Points</b> <span class="small">(public page, !points and !kind; off = counting quietly)</span></label>
+        <div class="row" style="margin-top:8px"><span>Public page link</span><input id="sUrl" type="text" placeholder="https://intheparkdaze.github.io/itpd-points.html" style="flex:1 1 260px"></div>
+      </div>
+      <div class="card">
+        <b>Earning</b> <span class="small">(points before the member multiplier)</span>
+        <div class="grid" style="margin-top:8px" id="earnGrid"></div>
+      </div>
+      <div class="card">
+        <b>Member multipliers</b> <span class="small">First rule that matches wins. "Match" is looked for in the member/badge data of each chat message (see Checks for real samples). Separate several words with |.</span>
+        <div class="wrap" style="margin-top:8px"><table id="multTbl"><thead><tr><th>Platform</th><th>Match</th><th>×</th><th>Shown as</th><th></th></tr></thead><tbody></tbody></table></div>
+        <button class="btn" id="multAdd" style="margin-top:8px">+ Add a rule</button>
+      </div>
+      <div class="row"><button class="btn pri" id="sSave">Save settings</button><span class="msg" id="sMsg"></span></div>
+      <div class="small" style="margin-top:8px">The Daze Bot, the Daze Word form and the public page pick up changes within a minute.</div>
+    </section>
+
+    <section data-pane="chk" hidden>
+      <div class="card"><b>Stream days counted</b> <span class="small">(streaks follow this list: miss one, start over)</span><div id="days" class="small" style="margin-top:6px"></div></div>
+      <div class="card"><b>Member badge samples</b> <span class="small">What Social Stream Ninja sent for members and subscribers. Use it to fix the Match words in Settings.</span>
+        <div class="wrap"><table id="badges"><tbody></tbody></table></div>
+        <button class="btn" id="badgeClear" style="margin-top:8px">Clear samples</button>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="who">
+    <div class="row" style="justify-content:space-between"><b id="whoName" style="font-size:20px"></b><button class="btn" id="whoClose">Close</button></div>
+    <div class="small" id="whoInfo" style="margin:4px 0 10px"></div>
+    <div class="card">
+      <b>Add or take points</b>
+      <div class="row" style="margin-top:6px"><input id="adjN" type="number" step="1" placeholder="+50 or -50" style="width:120px"><input id="adjWhy" type="text" placeholder="Why (kept in the history)" style="flex:1 1 200px"><button class="btn pri" id="adjGo">Save</button></div>
+      <div class="msg" id="adjMsg" style="margin-top:6px"></div>
+    </div>
+    <div class="wrap"><table id="hist"><thead><tr><th>When</th><th>What</th><th style="text-align:right">Points</th></tr></thead><tbody></tbody></table></div>
+  </dialog>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const CFG = "itpd_points_config_2026", NAMES = "itpd_points_names_2026", STREAK = "itpd_points_streak_2026", STREAMS = "itpd_points_streams_2026", BADGES = "itpd_points_badges_2026";
+  const EARN = [
+    ["show", "Showed up (each stream)"], ["chat10", "Each 10 minutes chatting"], ["chatMaxMin", "Chat time counted (max minutes a stream)"],
+    ["dazeword", "Daze Word entry"], ["icon", "Icon hunt (phase 3)"], ["streakStep", "Streak bonus per stream in a row"], ["streakMax", "Streak bonus max"],
+    ["guessBest", "Closest wait-time guess"], ["guessNear", "Close guess"], ["guessNearMin", "Close = within (minutes)"],
+    ["first", "First visit ever"], ["kind", "Mod kindness award"], ["kindPerMod", "Kindness awards per mod per stream"]
+  ];
+  const DEF = { v: 1, on: true, public: false, pageUrl: "",
+    earn: { show: 50, chat10: 10, chatMaxMin: 180, dazeword: 25, icon: 25, streakStep: 10, streakMax: 100, guessBest: 100, guessNear: 25, guessNearMin: 3, first: 100, kind: 25, kindPerMod: 3 },
+    mult: [ { plat: "youtube", match: "insider", x: 1.5, lv: "Daze Insider" }, { plat: "youtube", match: "supporter", x: 1.25, lv: "Daze Supporter" },
+            { plat: "youtube", match: "member|sponsor", x: 1.25, lv: "Member" }, { plat: "twitch", match: "subscriber/3\\d{3}|tier ?3|3000", x: 1.5, lv: "Tier 3" },
+            { plat: "twitch", match: "subscriber/2\\d{3}|tier ?2|2000", x: 1.5, lv: "Tier 2" }, { plat: "twitch", match: "subscriber|founder", x: 1.25, lv: "Tier 1" } ],
+    rewards: [] };
+  let U = "", T = "";
+  try { U = localStorage.getItem("itpd_points_admin_url") || ""; T = localStorage.getItem("itpd_points_admin_tok") || ""; } catch (e) {}
+
+  async function pipe(cmds) {
+    const r = await fetch(U.replace(/\/+$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + T, "Content-Type": "application/json" }, body: JSON.stringify(cmds), cache: "no-store" });
+    if (!r.ok) throw new Error("Upstash answered " + r.status);
+    const j = await r.json(); return j.map(x => { if (x.error) throw new Error(x.error); return x.result; });
+  }
+  const pairs = h => { const o = {}; for (let i = 0; h && i < h.length; i += 2) o[h[i]] = h[i + 1]; return o; };
+  const J = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const num = n => Number(n || 0).toLocaleString();
+  const streamDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - 4 * 3600000));
+  const curMonth = () => streamDay().slice(0, 7);
+  const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+  // ---------- setup ----------
+  $("uUrl").value = U; $("uTok").value = T;
+  $("uSave").addEventListener("click", async () => {
+    U = $("uUrl").value.trim(); T = $("uTok").value.trim();
+    try { await pipe([["GET", CFG]]); try { localStorage.setItem("itpd_points_admin_url", U); localStorage.setItem("itpd_points_admin_tok", T); } catch (e) {}
+      $("uMsg").className = "msg ok"; $("uMsg").textContent = "Connected."; start(); }
+    catch (e) { $("uMsg").className = "msg bad"; $("uMsg").textContent = "Couldn't connect: " + e.message; }
+  });
+  $("changeKey").addEventListener("click", () => { $("setup").hidden = false; $("app").hidden = true; });
+  document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+    document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+    if (b.dataset.tab === "chk") loadChecks();
+  }));
+
+  // ---------- balances ----------
+  let rows = [], sortBy = "p", sortDir = -1, months = [];
+  async function loadMonths() {
+    let keys = [];
+    try { [keys] = await pipe([["KEYS", "itpd_points_20*"]]); } catch (e) {}
+    months = Array.from(new Set((keys || []).map(k => (k.match(/^itpd_points_(\d{4}-\d{2})$/) || [])[1]).filter(Boolean).concat([curMonth()]))).sort().reverse();
+    const sel = $("month"), keep = sel.value || curMonth();
+    sel.innerHTML = months.map(m => '<option value="' + m + '">' + new Date(+m.slice(0, 4), +m.slice(5) - 1, 15).toLocaleString([], { month: "long", year: "numeric" }) + (m === curMonth() ? " (this month)" : "") + "</option>").join("");
+    sel.value = months.includes(keep) ? keep : curMonth();
+  }
+  async function loadBalances() {
+    const mo = $("month").value || curMonth();
+    $("stats").textContent = "Loading…";
+    try {
+      const [h, names, streaks, days] = await pipe([["HGETALL", "itpd_points_" + mo], ["HGETALL", NAMES], ["HGETALL", STREAK], ["HKEYS", STREAMS]]);
+      const N = pairs(names), S = pairs(streaks), D = (days || []).slice().sort(), latest = D[D.length - 1] || "", before = D[D.length - 2] || "";
+      rows = [];
+      const P = pairs(h);
+      Object.keys(P).forEach(k => {
+        const meta = J(N[k]) || {}, st = J(S[k]);
+        rows.push({ k, n: meta.n || k.replace(/^\w+:/, ""), plat: k.indexOf("twitch:") === 0 ? "twitch" : "youtube", p: +P[k] || 0,
+                    streak: st && (st.d === latest || st.d === before) ? st.s : 0, lv: meta.lv || "", x: meta.mult || 1, at: meta.at || 0 });
+      });
+      const byP = rows.slice().sort((a, b) => b.p - a.p); let rk = 0, last = null;
+      byP.forEach((r, i) => { if (r.p !== last) { rk = i + 1; last = r.p; } r.rank = rk; });
+      const tot = rows.reduce((a, r) => a + r.p, 0);
+      $("stats").innerHTML = '<span class="stat"><b>' + num(rows.length) + '</b>people</span><span class="stat"><b>' + num(tot) + '</b>points given</span><span class="stat"><b>' + num(D.length) + '</b>stream days counted</span>'
+        + '<span class="stat"><b>' + num(rows.filter(r => r.streak > 1).length) + "</b>on a streak</span>";
+      paintTable();
+    } catch (e) { $("stats").innerHTML = '<span class="msg bad">' + esc(e.message) + "</span>"; }
+  }
+  function paintTable() {
+    const f = $("find").value.trim().replace(/^@/, "").toLowerCase(), pf = $("pf").value;
+    const list = rows.filter(r => (!pf || r.plat === pf) && (!f || r.n.toLowerCase().replace(/^@/, "").includes(f)))
+      .sort((a, b) => { const A = a[sortBy], B = b[sortBy]; return (typeof A === "string" ? A.localeCompare(B) : (A - B)) * sortDir || (b.p - a.p); });
+    $("tbl").tBodies[0].innerHTML = list.length ? list.map(r => '<tr class="pick" data-k="' + esc(r.k) + '"><td>' + r.rank + "</td><td>" + esc(r.n) + "</td><td>" + (r.plat === "twitch" ? "Twitch" : "YouTube")
+      + '</td><td class="num"><b>' + num(r.p) + '</b></td><td class="num">' + (r.streak || "") + "</td><td>" + esc(r.lv ? r.lv + " " + r.x + "×" : "") + '</td><td class="small">' + when(r.at) + "</td></tr>").join("")
+      : '<tr><td colspan="7" class="small">Nobody yet' + (f ? " with that name" : " this month") + ".</td></tr>";
+    $("tbl").tBodies[0].querySelectorAll("tr[data-k]").forEach(tr => tr.addEventListener("click", () => openWho(tr.dataset.k)));
+  }
+  document.querySelectorAll("#tbl th[data-s]").forEach(th => th.addEventListener("click", () => {
+    const s = th.dataset.s; if (sortBy === s) sortDir = -sortDir; else { sortBy = s; sortDir = (s === "n" || s === "plat" || s === "lv" || s === "rank") ? 1 : -1; } paintTable();
+  }));
+  $("find").addEventListener("input", paintTable); $("pf").addEventListener("change", paintTable);
+  $("month").addEventListener("change", loadBalances); $("reload").addEventListener("click", async () => { await loadMonths(); loadBalances(); });
+
+  // ---------- one person ----------
+  let whoK = "";
+  async function openWho(k) {
+    whoK = k; const r = rows.find(x => x.k === k) || { n: k, p: 0 };
+    $("whoName").textContent = r.n + " · " + num(r.p) + " points";
+    $("whoInfo").textContent = (r.plat === "twitch" ? "Twitch" : "YouTube") + " · key " + k + (r.streak ? " · streak " + r.streak : "") + (r.lv ? " · " + r.lv + " " + r.x + "×" : "");
+    $("adjN").value = ""; $("adjWhy").value = ""; $("adjMsg").textContent = "";
+    $("hist").tBodies[0].innerHTML = '<tr><td colspan="3" class="small">Loading…</td></tr>';
+    if (!$("who").open) $("who").showModal();
+    try {
+      const mo = $("month").value || curMonth();
+      const [list] = await pipe([["LRANGE", "itpd_points_ledger_" + mo, "0", "19999"]]);
+      const mine = (list || []).map(J).filter(x => x && x.k === k);
+      $("hist").tBodies[0].innerHTML = mine.length ? mine.map(x => "<tr><td class='small'>" + when(x.t) + "</td><td>" + esc(x.why) + (x.by === "admin" ? " <span class='small'>(you)</span>" : x.by === "form" ? " <span class='small'>(form)</span>" : "")
+        + "</td><td class='num'>" + (x.a > 0 ? "+" : "") + num(x.a) + "</td></tr>").join("") : '<tr><td colspan="3" class="small">No history this month.</td></tr>';
+    } catch (e) { $("hist").tBodies[0].innerHTML = '<tr><td colspan="3" class="msg bad">' + esc(e.message) + "</td></tr>"; }
+  }
+  $("whoClose").addEventListener("click", () => $("who").close());
+  $("adjGo").addEventListener("click", async () => {
+    const n = Math.round(+$("adjN").value), why = $("adjWhy").value.trim();
+    if (!n) { $("adjMsg").className = "msg bad"; $("adjMsg").textContent = "Type a number, like 50 or -50."; return; }
+    if (!why) { $("adjMsg").className = "msg bad"; $("adjMsg").textContent = "Add a short reason (it's kept in their history)."; return; }
+    const mo = $("month").value || curMonth();
+    try {
+      const [cur] = await pipe([["HGET", "itpd_points_" + mo, whoK]]);
+      const amt = n < 0 ? Math.max(n, -(+cur || 0)) : n;                          // never below zero
+      if (!amt) { $("adjMsg").className = "msg bad"; $("adjMsg").textContent = "They have 0 points, nothing to take."; return; }
+      await pipe([["HINCRBY", "itpd_points_" + mo, whoK, String(amt)], ["LPUSH", "itpd_points_ledger_" + mo, JSON.stringify({ t: Date.now(), k: whoK, a: amt, why, by: "admin" })]]);
+      $("adjMsg").className = "msg ok"; $("adjMsg").textContent = "Saved.";
+      await loadBalances(); openWho(whoK);
+    } catch (e) { $("adjMsg").className = "msg bad"; $("adjMsg").textContent = e.message; }
+  });
+
+  // ---------- settings ----------
+  let cfg = null;
+  async function loadSettings() {
+    try { const [c] = await pipe([["GET", CFG]]); cfg = J(c) || JSON.parse(JSON.stringify(DEF)); } catch (e) { cfg = JSON.parse(JSON.stringify(DEF)); }
+    cfg.earn = Object.assign({}, DEF.earn, cfg.earn || {}); cfg.mult = Array.isArray(cfg.mult) ? cfg.mult : DEF.mult;
+    $("sOn").checked = cfg.on !== false; $("sPub").checked = cfg.public === true; $("sUrl").value = cfg.pageUrl || "";
+    $("earnGrid").innerHTML = EARN.map(e => '<label><span>' + e[1] + '</span><input type="number" min="0" step="1" data-e="' + e[0] + '" value="' + (+cfg.earn[e[0]] || 0) + '"></label>').join("");
+    paintMult();
+  }
+  function paintMult() {
+    $("multTbl").tBodies[0].innerHTML = cfg.mult.map((r, i) => '<tr><td><select data-i="' + i + '" data-f="plat"><option value="youtube"' + (r.plat === "youtube" ? " selected" : "") + '>YouTube</option><option value="twitch"' + (r.plat === "twitch" ? " selected" : "") + ">Twitch</option></select></td>"
+      + '<td><input data-i="' + i + '" data-f="match" value="' + esc(r.match) + '" style="width:100%"></td><td><input type="number" step="0.05" min="1" max="3" data-i="' + i + '" data-f="x" value="' + (+r.x || 1) + '" style="width:80px"></td>'
+      + '<td><input data-i="' + i + '" data-f="lv" value="' + esc(r.lv) + '" style="width:100%"></td><td><button class="btn" data-up="' + i + '" title="Move up">↑</button> <button class="btn warn" data-del="' + i + '" title="Remove">✕</button></td></tr>').join("");
+    $("multTbl").querySelectorAll("[data-f]").forEach(el => el.addEventListener("change", () => { const r = cfg.mult[+el.dataset.i]; r[el.dataset.f] = el.dataset.f === "x" ? +el.value : el.value; }));
+    $("multTbl").querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.mult.splice(+b.dataset.del, 1); paintMult(); }));
+    $("multTbl").querySelectorAll("[data-up]").forEach(b => b.addEventListener("click", () => { const i = +b.dataset.up; if (i > 0) { const t = cfg.mult[i]; cfg.mult[i] = cfg.mult[i - 1]; cfg.mult[i - 1] = t; paintMult(); } }));
+  }
+  $("multAdd").addEventListener("click", () => { cfg.mult.push({ plat: "youtube", match: "", x: 1.25, lv: "" }); paintMult(); });
+  $("sSave").addEventListener("click", async () => {
+    document.querySelectorAll("#earnGrid [data-e]").forEach(i => { cfg.earn[i.dataset.e] = Math.max(0, Math.round(+i.value || 0)); });
+    for (const r of cfg.mult) { try { new RegExp(r.match, "i"); } catch (e) { $("sMsg").className = "msg bad"; $("sMsg").textContent = 'The match "' + r.match + '" isn’t valid.'; return; } }
+    cfg.mult = cfg.mult.filter(r => String(r.match || "").trim());
+    cfg.on = $("sOn").checked; cfg.public = $("sPub").checked; cfg.pageUrl = $("sUrl").value.trim();
+    if (cfg.public && !/^https:\/\//.test(cfg.pageUrl)) { $("sMsg").className = "msg bad"; $("sMsg").textContent = "Add the public page link first (it's what !points posts)."; return; }
+    try {
+      // keep anything saved since (rewards, phase 2) and change only what this tab edits
+      const [c] = await pipe([["GET", CFG]]); const cur = J(c) || {};
+      const next = Object.assign({}, cur, { v: 1, on: cfg.on, public: cfg.public, pageUrl: cfg.pageUrl, earn: cfg.earn, mult: cfg.mult, at: Date.now() });
+      if (!Array.isArray(next.rewards)) next.rewards = [];
+      await pipe([["SET", CFG, JSON.stringify(next)]]);
+      $("sMsg").className = "msg ok"; $("sMsg").textContent = "Saved. Everything picks it up within a minute.";
+      paintMult();
+    } catch (e) { $("sMsg").className = "msg bad"; $("sMsg").textContent = e.message; }
+  });
+
+  // ---------- checks ----------
+  async function loadChecks() {
+    try {
+      const [days, badges] = await pipe([["HGETALL", STREAMS], ["HGETALL", BADGES]]);
+      const D = pairs(days); const ks = Object.keys(D).sort().reverse();
+      $("days").textContent = ks.length ? ks.join(" · ") : "None yet (the first stream with Daze Points on adds one).";
+      const B = pairs(badges);
+      $("badges").tBodies[0].innerHTML = Object.keys(B).length ? Object.keys(B).map(k => "<tr><td><b>" + esc(k) + "</b></td><td><code>" + esc(B[k]) + "</code></td></tr>").join("")
+        : '<tr><td class="small">No samples yet. They appear once members or subscribers chat with the bot running.</td></tr>';
+    } catch (e) { $("days").textContent = e.message; }
+  }
+  $("badgeClear").addEventListener("click", async () => { try { await pipe([["DEL", BADGES]]); loadChecks(); } catch (e) {} });
+
+  async function start() {
+    $("setup").hidden = true; $("app").hidden = false;
+    await loadMonths(); await Promise.all([loadBalances(), loadSettings()]);
+  }
+  if (U && T) start(); else $("setup").hidden = false;
+})();
+</script>
+</body>
+</html>
