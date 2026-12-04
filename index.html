@@ -577,7 +577,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-03 (🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-03b (posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -896,17 +896,21 @@ button{font:inherit;color:inherit}
 
   // 11/04: plat "twitch" posts in Twitch chat through the same Chat Poster's Twitch
   // connection (as the channel, once set up); anything else posts in YouTube chat.
-  function postToChat(text, tries, plat){
-    tries = tries || 0; plat = plat === "twitch" ? "twitch" : "youtube";
+  // 12/3: "Load failed" / "Failed to fetch" = the phone's connection dropped (park Wi-Fi or cell
+  // signal). The post is retried by itself (after 3, 8 and 15 s) with the same id ("cid"), and the
+  // Chat Poster (2026-12-03 or newer) never posts the same id twice, in case the first one went through.
+  function postToChat(text, tries, plat, cid, net){
+    tries = tries || 0; net = net || 0; plat = plat === "twitch" ? "twitch" : "youtube";
+    cid = cid || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
     var where = plat === "twitch" ? "Twitch chat" : "YouTube chat";
     var url = cfg("purl"), key = cfg("pkey");
     if (!url || !key){ tell("To post in " + where + " from here, add the Chat Poster URL and bot key in \u2699."); return; }
     if (!tries) note("Posting in " + where + ": " + text, "", Date.now());
-    var body = plat === "twitch" ? { key:key, action:"twitch", text:text } : { key:key, action:"post", text:text, source:"manual" };
+    var body = plat === "twitch" ? { key:key, action:"twitch", text:text, cid:cid } : { key:key, action:"post", text:text, source:"manual", cid:cid };
     // 11/14: name the stream's video (the session), so posting works before going live too
     if (plat !== "twitch" && /^[\w-]{11}$/.test(String(sessionCur && sessionCur.id || ""))) body.videoId = sessionCur.id;
     if (plat === "twitch" && !tries){
-      return posterCheck().then(function(ok){ if (!ok){ tell(STALE_POSTER); return; } postToChat(text, 1, plat); })
+      return posterCheck().then(function(ok){ if (!ok){ tell(STALE_POSTER); return; } postToChat(text, 1, plat, cid); })
         .catch(function(e){ tell("Couldn\u2019t check the Chat Poster: " + e.message); });
     }
     fetch(url, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body:JSON.stringify(body), redirect:"follow", cache:"no-store" })
@@ -915,10 +919,15 @@ button{font:inherit;color:inherit}
         if (j && j.ok && plat === "twitch" && j.via !== "twitch"){ note("That went to YouTube, not Twitch: your Chat Poster is out of date. Deploy \u2192 Manage deployments \u2192 edit \u2192 New version.", "gap", Date.now()); return; }
         if (j && j.ok){ note("Posted in " + where + ".", "", Date.now()); return; }
         var why = (j && j.reason) || "unknown answer";
-        if (j && j.retry && tries < 12){ diag("Chat post waiting (" + why + ")"); setTimeout(function(){ postToChat(text, tries + 1, plat); }, 5000); return; }
+        if (j && j.retry && tries < 12){ diag("Chat post waiting (" + why + ")"); setTimeout(function(){ postToChat(text, tries + 1, plat, cid, net); }, 5000); return; }
         note("Couldn\u2019t post in " + where + ": " + why, "gap", Date.now());
       })
-      .catch(function(e){ note("Couldn\u2019t reach the Chat Poster: " + e.message, "gap", Date.now()); });
+      .catch(function(e){
+        var waitS = [3, 8, 15][net];
+        if (waitS){ diag("Chat post: connection dropped (" + e.message + "), trying again in " + waitS + " s"); if (!net) note("Connection hiccup: trying that post again\u2026", "", Date.now());
+          setTimeout(function(){ postToChat(text, tries + 1, plat, cid, net + 1); }, waitS * 1000); return; }
+        note("Couldn\u2019t reach the Chat Poster (no connection after 4 tries): \u201c" + text.slice(0, 60) + (text.length > 60 ? "\u2026" : "") + "\u201d wasn\u2019t posted.", "gap", Date.now());
+      });
   }
 
   // In-page boxes instead of the browser's prompt()/confirm(): phone browsers can
@@ -1238,6 +1247,9 @@ button{font:inherit;color:inherit}
          : b === "wait" ? "Built in: !wait = longest waits, !wait tron = one ride. Wording is fixed because Queue-Times' credit must be included."
          : b === "commands" ? "Built in: {list} = every command set to Everyone."
          : b === "modsonly" ? "Sent once per viewer per stream when they try a mods-only command. {name} = their handle."
+         : b === "checkin_info" ? "Answer when someone types !checkin (check-ins are automatic now: chatting counts). {name} = their handle."
+         : b === "dw_soon" ? "Posted by the Daze Bot (YouTube + Twitch) when you pick Random time for the Daze Word. Never says when. Empty = off."
+         : b === "dw_live" ? "Posted by the Daze Bot (YouTube + Twitch) the moment the Daze Word shows on screen. {link} = the form link from the Daze Word form link item. The word itself is never posted. Empty = off."
          : b === "goals" ? "!goals: everyone. {stats} = subscribers (and how many to the next 100), likes this stream (to the next goal), Twitch follows, Gift Drive total (while the drive is on stream). Once a minute."
          : b === "celebrate" ? "Posted by the Daze Bot when a celebration shows on screen (subscribers every 100, like goals, viewers). {list} = what showed, merged if several land within a minute. Empty = no chat line."
          : b === "dazeword" ? "Viewers type !dazeword to get the Daze Word form link. Paste the form's link into this message (the bot stays quiet until there's a link). {name} = their handle."

@@ -151,7 +151,15 @@
       if (TEST) { startedFor = cur.showAt; startedAt = cur.showAt; }
       else {
         waiting = true; const forShow = cur.showAt;
-        gate.acquire(dur).then(() => { waiting = false; if (cur && cur.showAt === forShow) { startedFor = forShow; startedAt = Date.now(); } });
+        gate.acquire(dur).then(() => {
+          waiting = false;
+          if (cur && cur.showAt === forShow) {
+            startedFor = forShow; startedAt = Date.now();
+            // 12/4: tells the Daze Bot it's on screen now (it posts the "on screen right now" reminder, never the word)
+            fetch(URL_ + "/pipeline", { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + TOK, "Content-Type": "application/json" },
+              body: JSON.stringify([["SET", "itpd_dazeword_shown_2026", JSON.stringify({ showAt: forShow, startedAt: startedAt }), "EX", "86400"]]) }).catch(() => {});
+          }
+        });
       }
     }
     // the phone's "Cancel / hide" shortens dur: then it goes as soon as that time is up
