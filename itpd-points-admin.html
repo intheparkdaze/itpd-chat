@@ -97,6 +97,10 @@
         <div class="grid" style="margin-top:8px" id="earnGrid"></div>
       </div>
       <div class="card">
+        <b>Not counted</b> <span class="small">Never earn Daze Points and never appear on the board (e.g. hosts). One name per line; YouTube by default, put <code>twitch:</code> in front for a Twitch name. Saving also clears their points and streak.</span>
+        <textarea id="sExcl" rows="3" style="width:100%;margin-top:6px;font:inherit;padding:7px 9px;border-radius:9px;border:2px solid var(--line);background:transparent;color:var(--ink)" placeholder="@MrsDaze83"></textarea>
+      </div>
+      <div class="card">
         <b>Member multipliers</b> <span class="small">First rule that matches wins. "Match" is looked for in the member/badge data of each chat message (see Checks for real samples). Separate several words with |.</span>
         <div class="wrap" style="margin-top:8px"><table id="multTbl"><thead><tr><th>Platform</th><th>Match</th><th>×</th><th>Shown as</th><th></th></tr></thead><tbody></tbody></table></div>
         <button class="btn" id="multAdd" style="margin-top:8px">+ Add a rule</button>
@@ -161,6 +165,10 @@
   $("uUrl").value = U; $("uTok").value = T;
   $("uSave").addEventListener("click", async () => {
     U = $("uUrl").value.trim(); T = $("uTok").value.trim();
+    // 12/4: the two boxes swapped, or the token pasted in the address box
+    if (!/^https:\/\//i.test(U) && /^https:\/\//i.test(T)) { const x = U; U = T; T = x; $("uUrl").value = U; $("uTok").value = T; }
+    if (!/^https:\/\/[^\s]+\.upstash\.io\/?$/i.test(U)) { $("uMsg").className = "msg bad"; $("uMsg").textContent = "The first box is the address, like https://charming-worm-109173.upstash.io (the token goes in the second box)."; if (!/^https:/i.test(U)) $("uUrl").value = ""; return; }
+    if (!T) { $("uMsg").className = "msg bad"; $("uMsg").textContent = "Paste the read/write token in the second box."; return; }
     try { await pipe([["GET", CFG]]); try { localStorage.setItem("itpd_points_admin_url", U); localStorage.setItem("itpd_points_admin_tok", T); } catch (e) {}
       $("uMsg").className = "msg ok"; $("uMsg").textContent = "Connected."; start(); }
     catch (e) { $("uMsg").className = "msg bad"; $("uMsg").textContent = "Couldn't connect: " + e.message; }
@@ -190,7 +198,9 @@
       const N = pairs(names), S = pairs(streaks), D = (days || []).slice().sort(), latest = D[D.length - 1] || "", before = D[D.length - 2] || "";
       rows = [];
       const P = pairs(h);
+      const EX = (cfg && cfg.exclude) || [];
       Object.keys(P).forEach(k => {
+        if (EX.indexOf(k) >= 0) return;
         const meta = J(N[k]) || {}, st = J(S[k]);
         rows.push({ k, n: meta.n || k.replace(/^\w+:/, ""), plat: k.indexOf("twitch:") === 0 ? "twitch" : "youtube", p: +P[k] || 0,
                     streak: st && (st.d === latest || st.d === before) ? st.s : 0, lv: meta.lv || "", x: meta.mult || 1, at: meta.at || 0 });
@@ -256,6 +266,7 @@
   async function loadSettings() {
     try { const [c] = await pipe([["GET", CFG]]); cfg = J(c) || JSON.parse(JSON.stringify(DEF)); } catch (e) { cfg = JSON.parse(JSON.stringify(DEF)); }
     cfg.earn = Object.assign({}, DEF.earn, cfg.earn || {}); cfg.mult = Array.isArray(cfg.mult) ? cfg.mult : DEF.mult;
+    $("sExcl").value = (cfg.exclude || []).map(k => k.indexOf("twitch:") === 0 ? k : "@" + k.replace(/^youtube:/, "")).join("\n");
     $("sOn").checked = cfg.on !== false; $("sPub").checked = cfg.public === true; $("sUrl").value = cfg.pageUrl || "";
     $("earnGrid").innerHTML = EARN.map(e => '<label><span>' + e[1] + '</span><input type="number" min="0" step="1" data-e="' + e[0] + '" value="' + (+cfg.earn[e[0]] || 0) + '"></label>').join("");
     paintMult();
@@ -274,14 +285,21 @@
     for (const r of cfg.mult) { try { new RegExp(r.match, "i"); } catch (e) { $("sMsg").className = "msg bad"; $("sMsg").textContent = 'The match "' + r.match + '" isn’t valid.'; return; } }
     cfg.mult = cfg.mult.filter(r => String(r.match || "").trim());
     cfg.on = $("sOn").checked; cfg.public = $("sPub").checked; cfg.pageUrl = $("sUrl").value.trim();
+    // "Not counted": same keys as the bot (platform:name without @, lower case)
+    const excl = Array.from(new Set($("sExcl").value.split(/[\n,]+/).map(x => x.trim()).filter(Boolean).map(x => {
+      const tw = /^twitch:/i.test(x), n = x.replace(/^(twitch|youtube):/i, "").replace(/^@/, "").toLowerCase();
+      return (tw ? "twitch:" : "youtube:") + n; })));
     if (cfg.public && !/^https:\/\//.test(cfg.pageUrl)) { $("sMsg").className = "msg bad"; $("sMsg").textContent = "Add the public page link first (it's what !points posts)."; return; }
     try {
       // keep anything saved since (rewards, phase 2) and change only what this tab edits
       const [c] = await pipe([["GET", CFG]]); const cur = J(c) || {};
-      const next = Object.assign({}, cur, { v: 1, on: cfg.on, public: cfg.public, pageUrl: cfg.pageUrl, earn: cfg.earn, mult: cfg.mult, at: Date.now() });
+      const next = Object.assign({}, cur, { v: 1, on: cfg.on, public: cfg.public, pageUrl: cfg.pageUrl, earn: cfg.earn, mult: cfg.mult, exclude: excl, at: Date.now() });
       if (!Array.isArray(next.rewards)) next.rewards = [];
-      await pipe([["SET", CFG, JSON.stringify(next)]]);
-      $("sMsg").className = "msg ok"; $("sMsg").textContent = "Saved. Everything picks it up within a minute.";
+      const added = excl.filter(k => (cur.exclude || []).indexOf(k) < 0);
+      const clear = []; added.forEach(k => { clear.push(["HDEL", "itpd_points_" + curMonth(), k], ["HDEL", STREAK, k]); });
+      await pipe([["SET", CFG, JSON.stringify(next)]].concat(clear));
+      cfg.exclude = excl; if (added.length) loadBalances();
+      $("sMsg").className = "msg ok"; $("sMsg").textContent = "Saved. Everything picks it up within a minute." + (added.length ? " Cleared the points of: " + added.join(", ") + "." : "");
       paintMult();
     } catch (e) { $("sMsg").className = "msg bad"; $("sMsg").textContent = e.message; }
   });
@@ -301,7 +319,7 @@
 
   async function start() {
     $("setup").hidden = true; $("app").hidden = false;
-    await loadMonths(); await Promise.all([loadBalances(), loadSettings()]);
+    await loadMonths(); await loadSettings(); await loadBalances();     // settings first: the "Not counted" list hides rows
   }
   if (U && T) start(); else $("setup").hidden = false;
 })();
