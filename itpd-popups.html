@@ -238,7 +238,7 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
   // ---------- 12/8 media moment (Hype Train) ----------
   // Takes the shared slot for its few seconds too, so its sound never plays over an alert's.
   function playMedia(item){
-    var m = item.m || {}, secs = Math.max(2, Math.min(15, +m.secs || 4)) * 1000;
+    var m = item.m || {}, secs = Math.max(2, Math.min(30, +m.secs || 4)) * 1000;   // 12/8: up to 30 s (Michael)
     return acquireSlot(secs).then(function(){
       if (Date.now() - (m.at || Date.now()) > 10 * MIN){ log("media skipped (waited over 10 minutes): " + (m.name || "")); return; }
       var el = $("media"), pic = $("mPic");

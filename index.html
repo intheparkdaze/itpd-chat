@@ -602,7 +602,7 @@ button{font:inherit;color:inherit}
             <div class="small" style="margin:6px 0 4px">Sound link (mp3 or wav)</div>
             <input id="hySnd" type="url" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid var(--line);background:transparent;color:inherit" placeholder="https://…/train-whistle.mp3">
             <div class="g4" style="margin:8px 0 6px;align-items:center">
-              <label class="small">Seconds<input id="hySecs" type="number" min="2" max="10" step="1" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
+              <label class="small">Seconds<input id="hySecs" type="number" min="2" max="30" step="1" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
               <label class="small">Volume %<input id="hyVol" type="number" min="0" max="100" step="5" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
               <label class="small" style="grid-column:span 2">Train at most every (min)<input id="hyCd" type="number" min="1" max="60" step="1" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
             </div>
@@ -653,7 +653,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-08 (🚂 Hype train settings; 🧰 Stream tools menu: folds away, pick which tools show; 🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-08b (🚂 up to 30 s; 🚂 Hype train settings; 🧰 Stream tools menu: folds away, pick which tools show; 🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -3212,7 +3212,7 @@ button{font:inherit;color:inherit}
     var cond = $("hyCond").value.split(/[\n,]+/).map(function(x){ return x.trim(); }).filter(Boolean)
       .map(function(x){ return /^twitch:/i.test(x) ? x : (x.charAt(0) === "@" ? x : "@" + x); });
     return { conductors: cond, gif: $("hyGif").value.trim(), sound: $("hySnd").value.trim(),
-             secs: Math.max(2, Math.min(10, Math.round(+$("hySecs").value || 4))), vol: Math.max(0, Math.min(1, (+$("hyVol").value || 0) / 100)),
+             secs: Math.max(2, Math.min(30, Math.round(+$("hySecs").value || 4))), vol: Math.max(0, Math.min(1, (+$("hyVol").value || 0) / 100)),
              cooldownMin: Math.max(1, Math.min(60, Math.round(+$("hyCd").value || 10))), at: Date.now() };
   }
   function hyLoad(){
