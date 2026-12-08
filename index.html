@@ -592,6 +592,26 @@ button{font:inherit;color:inherit}
             <button class="btn" id="qlPreview" style="width:100%">Preview 10 s</button>
           </div>
         </div>
+        <div class="tool-box" data-tool="hype" id="hypeBox">
+          <button type="button" class="tool-fold" data-fold="hype" aria-expanded="false"><span><b>&#x1F682; Hype train</b> <span id="hypeState" class="small"></span></span><span class="fa">&#x25B8;</span></button>
+          <div class="tool-in" data-fold-body="hype">
+            <div class="small" style="margin:2px 0 4px">Hype conductors: their !hype also puts the train on screen. One name per line (YouTube; put <code>twitch:</code> in front for Twitch).</div>
+            <textarea id="hyCond" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid var(--line);background:transparent;color:inherit"></textarea>
+            <div class="small" style="margin:6px 0 4px">Gif link (e.g. https://intheparkdaze.github.io/media/hype-train.gif)</div>
+            <input id="hyGif" type="url" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid var(--line);background:transparent;color:inherit" placeholder="https://…/hype-train.gif">
+            <div class="small" style="margin:6px 0 4px">Sound link (mp3 or wav)</div>
+            <input id="hySnd" type="url" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid var(--line);background:transparent;color:inherit" placeholder="https://…/train-whistle.mp3">
+            <div class="g4" style="margin:8px 0 6px;align-items:center">
+              <label class="small">Seconds<input id="hySecs" type="number" min="2" max="10" step="1" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
+              <label class="small">Volume %<input id="hyVol" type="number" min="0" max="100" step="5" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
+              <label class="small" style="grid-column:span 2">Train at most every (min)<input id="hyCd" type="number" min="1" max="60" step="1" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:8px;border:2px solid var(--line);background:transparent;color:inherit"></label>
+            </div>
+            <div class="g2">
+              <button class="btn" id="hySave">Save</button>
+              <button class="btn" id="hyTest">Test on screen</button>
+            </div>
+          </div>
+        </div>
         <button class="btn tool-btn" data-tool="boss" id="bossBtn">&#x2694;&#xFE0F; Boss Battle controls</button>
         <button type="button" class="tool-edit" id="toolsEdit">&#x270F;&#xFE0F; Choose which tools show</button>
         <div id="toolsPick" style="display:none"></div>
@@ -633,7 +653,7 @@ button{font:inherit;color:inherit}
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card">
     <h2 id="sheetTitle">Chat settings</h2>
-    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-04d (🧰 Stream tools menu: folds away, pick which tools show; 🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
+    <div class="small" id="pageVersion" style="margin:-4px 0 8px">Page version: 2026-12-08 (🚂 Hype train settings; 🧰 Stream tools menu: folds away, pick which tools show; 🕒 move the in-line card from the phone; 🎭 parades no countdown; 🎭 waiting for a show + in-line card; posts retry after a dropped connection; 🪧 pop-up controls + on-air scene; 🗝 Daze Word; TikTok, Facebook, Instagram back; quick list keeps the bot's settings; auto-mod shadow marks)</div>
     <label for="sid">Social Stream Ninja session ID</label>
     <input type="password" id="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same ID as the alerts controller">
     <h3>Catch-up when you switch tabs</h3>
@@ -1317,6 +1337,10 @@ button{font:inherit;color:inherit}
          : b === "thx_member" ? "Posted by the Daze Bot when someone becomes a member. {name} = their handle. Empty = off."
          : b === "thx_milestone" ? "Posted by the Daze Bot for a membership milestone. {name} = their handle. Empty = off."
          : b === "thx_twsub" ? "Posted by the Daze Bot in Twitch chat for a new Twitch sub. {name} = their name. Empty = off."
+         : b === "hype" ? "!hype: anyone. Several wordings separated by || and the bot picks a different one each time. Once a minute for everyone. Hype conductors (🧰 → 🚂 Hype train) also get the train on screen."
+         : b === "hype_conductor" ? "Posted when a hype conductor types !hype and the train goes on screen (at most every 10 min). {name} = their handle. Separate wordings with ||. Empty = train only, no chat line."
+         : b === "points" ? "Daze Points: !points posts the lookup page link (once a minute). Quiet until the Daze Points admin page turns 'Viewers can see Daze Points' on."
+         : b === "pts_kind" ? "Daze Points: mods type !kind @name to give a small kindness award (no chat reply). Quiet until 'Viewers can see Daze Points' is on."
          : b === "thx_twresub" ? "Posted by the Daze Bot in Twitch chat for a Twitch resub. {name} = their name. Empty = off."
          : "";
   }
@@ -3132,7 +3156,7 @@ button{font:inherit;color:inherit}
   // 12/4d: 🧰 STREAM TOOLS menu. Folds away (remembered on this phone); ✏️ "Choose which tools show" ticks
   // tools on/off for this phone (localStorage itpd_phone_tools). Hiding a tool only hides its button here:
   // anything already on screen keeps running. Boss Battle and the walk start hidden (not in use 12/4).
-  var TOOLS = [["gds","\ud83c\udf81 Gift Drive numbers"],["walk","\ud83d\udeb6 World Showcase walk"],["dw","\ud83d\udddd Daze Word"],["pop","\ud83e\ude67 On-screen pop-ups"],["ql","\ud83d\udd52 In-line card"],["boss","\u2694\ufe0f Boss Battle"]];
+  var TOOLS = [["gds","\ud83c\udf81 Gift Drive numbers"],["walk","\ud83d\udeb6 World Showcase walk"],["dw","\ud83d\udddd Daze Word"],["pop","\ud83e\ude67 On-screen pop-ups"],["ql","\ud83d\udd52 In-line card"],["hype","\ud83d\ude82 Hype train"],["boss","\u2694\ufe0f Boss Battle"]];
   var TOOLS_OFF_DEFAULT = { walk:true, boss:true };
   function lsGet(k, d){ try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch(e){ return d; } }
   function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
@@ -3175,6 +3199,41 @@ button{font:inherit;color:inherit}
     $("toolsEdit").textContent = show ? "\u2714\ufe0f Done" : "\u270f\ufe0f Choose which tools show";
   });
   toolsPaint();
+
+  // 12/8: 🚂 HYPE TRAIN settings (Upstash itpd_hype_2026; the Daze Bot reads them every minute)
+  var hy = null;
+  function hyPaint(){
+    var c = hy || { conductors:["@Easy-e33"], gif:"", sound:"", vol:0.8, secs:4, cooldownMin:10 };
+    $("hyCond").value = (c.conductors || []).join("\n"); $("hyGif").value = c.gif || ""; $("hySnd").value = c.sound || "";
+    $("hySecs").value = c.secs || 4; $("hyVol").value = Math.round((c.vol == null ? 0.8 : c.vol) * 100); $("hyCd").value = c.cooldownMin || 10;
+    $("hypeState").textContent = "\u00b7 " + (c.conductors || []).length + " conductor" + ((c.conductors || []).length === 1 ? "" : "s") + (c.gif ? "" : " \u00b7 no gif yet");
+  }
+  function hyRead(){
+    var cond = $("hyCond").value.split(/[\n,]+/).map(function(x){ return x.trim(); }).filter(Boolean)
+      .map(function(x){ return /^twitch:/i.test(x) ? x : (x.charAt(0) === "@" ? x : "@" + x); });
+    return { conductors: cond, gif: $("hyGif").value.trim(), sound: $("hySnd").value.trim(),
+             secs: Math.max(2, Math.min(10, Math.round(+$("hySecs").value || 4))), vol: Math.max(0, Math.min(1, (+$("hyVol").value || 0) / 100)),
+             cooldownMin: Math.max(1, Math.min(60, Math.round(+$("hyCd").value || 10))), at: Date.now() };
+  }
+  function hyLoad(){
+    if (!cfg("rurl") || !cfg("rtok")) return;
+    upstash("/get/itpd_hype_2026").then(function(v){ try { hy = JSON.parse(v || "null"); } catch(e){ hy = null; } hyPaint(); }).catch(function(){});
+  }
+  $("hySave").addEventListener("click", function(){
+    var c = hyRead();
+    if ((c.gif && !/^https:\/\//.test(c.gif)) || (c.sound && !/^https:\/\//.test(c.sound))) { tell("The gif and sound links must start with https://"); return; }
+    popWrite([["SET","itpd_hype_2026",JSON.stringify(c)]]).then(function(){ hy = c; hyPaint(); note("\ud83d\ude82 Hype train saved. The Daze Bot picks it up within a minute.", "", Date.now()); })
+      .catch(function(e){ tell("Hype train: " + e.message); });
+  });
+  $("hyTest").addEventListener("click", function(){
+    var c = hyRead();
+    var item = { kind:"hype", name:(c.conductors[0] || "@Test"), gif:c.gif, sound:c.sound, vol:c.vol, secs:c.secs, label:"HYPE TRAIN", at:Date.now(), test:true };
+    popWrite([["RPUSH","itpd_media_queue_2026",JSON.stringify(item)],["EXPIRE","itpd_media_queue_2026","3600"]])
+      .then(function(){ note("\ud83d\ude82 Test train sent: it shows bottom-right within a few seconds (waits during ride/show scenes or if pop-ups are paused). Nothing posted in chat.", "", Date.now()); })
+      .catch(function(e){ tell("Hype train: " + e.message); });
+  });
+  $("quickBtn").addEventListener("click", hyLoad);
+  setTimeout(hyLoad, 2800); hyPaint();
 
   // 12/4c: 🕒 IN-LINE CARD placement (itpd-queue.html). Writes Upstash itpd_queue_layout_2026
   // { style, pos, dx, dy, scale, previewAt }; the overlay reads it every 3 s and glides there.

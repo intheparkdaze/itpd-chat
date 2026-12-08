@@ -28,13 +28,16 @@
     itpd-popups.html#url=https://charming-worm-109173.upstash.io&tok=READ_WRITE_TOKEN
       &key=YOUTUBE_API_KEY&chan=@InTheParkDaze   (only for the subscriber count when YouTube
                                                   Studio's exact count isn't being saved)
-      &test       plays every pop-up in turn with sample numbers (writes nothing)
+      &test       plays every pop-up in turn with sample numbers (writes nothing); &gif=URL tries a gif in the Hype Train
       &nosocials  &nodrive  &nocele              switch a part off
       &debug      small status line (held? why? queue length)
   READS   itpd_records_live_2026 (likes + viewers from the records overlay), itpd_subs_live_2026
           (exact subs from the Studio script), itpd_drive_static_2026 (drive total + On stream),
           itpd_popups_ctl_2026 (phone: paused, pin, show-now), itpd_popups_drive_req_2026 (Daze Bot:
           !drive / !give), itpd_scene_2026 (phone: on-air scene)
+          itpd_media_queue_2026 (12/8: on-screen moments sent by the Daze Bot or the phone, e.g. the Hype Train:
+          { kind:"hype", name, gif, sound, vol, secs, at }; played bottom-right, one at a time, through the same
+          hold rules; skipped if it couldn't play within 10 minutes)
   WRITES  itpd_popups_state_2026 (what's been celebrated, so a reload never repeats one),
           itpd_celebrations_2026 (each celebration as it SHOWS, for the Daze Bot's chat line),
           itpd_popup_slot_2026 (the shared top-centre lock)
@@ -86,6 +89,18 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
 #soc .h{font-weight:800;font-size:32px;line-height:1;white-space:nowrap;margin-left:4px}
 #soc .tw{display:flex;align-items:center;gap:8px;margin:0 10px 10px;padding:7px 12px;border-radius:10px;background:#9146FF;color:#fff;font-weight:800;font-size:24px;line-height:1;white-space:nowrap}
 #soc .tw svg{width:26px;height:26px}
+/* ---------- 12/8 media moment (Hype Train): bottom-right, where socials show ---------- */
+#media{right:24px;bottom:28px;flex-direction:column;border-radius:16px;box-shadow:0 0 0 4px var(--gold),0 10px 28px rgba(0,0,0,.45);
+  opacity:0;transform:translateX(40px) scale(.96);pointer-events:none;max-width:460px}
+#media.on{opacity:1;transform:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.9,.3,1.2)}
+#media.out{opacity:0;transform:translateX(40px);transition:opacity .3s,transform .3s}
+#media .pic{background:#000;display:flex;align-items:center;justify-content:center;min-width:300px}
+#media .pic img{display:block;max-width:460px;max-height:280px;object-fit:contain}
+#media .pic .emo{font-size:140px;line-height:1.1;padding:10px 40px;animation:chug .5s ease-in-out infinite alternate}
+@keyframes chug{from{transform:translateX(-6px)}to{transform:translateX(6px)}}
+#media .ban{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 16px 12px}
+#media .lab{font:500 15px/1 "DM Mono",monospace;letter-spacing:.18em;background:var(--ink);color:var(--gold);padding:6px 9px;border-radius:999px;white-space:nowrap}
+#media .who{font-weight:800;font-size:30px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:428px}
 #dbg{position:fixed;left:8px;top:8px;font:14px/1.3 monospace;color:#fff;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;display:none}
 </style></head><body>
 
@@ -108,6 +123,10 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
     <svg viewBox="0 0 52 52"><rect x="2" y="2" width="48" height="48" rx="12" fill="#111"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#25F4EE" transform="translate(-1.2,-.8)"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#FE2C55" transform="translate(1.2,.8)"/><path d="M29 12h5c.5 4 3 6.5 7 7v5c-2.6 0-5-.8-7-2.2V33a9 9 0 1 1-9-9v5.2a4 4 0 1 0 4 3.8z" fill="#fff"/></svg>
   </div><div class="h">@InTheParkDaze</div></div>
   <div class="tw" id="tw"><svg viewBox="0 0 40 40"><path d="M8 4 L5 11 V33 H13 V38 H18 L23 33 H30 L36 27 V4Z" fill="#fff"/><path d="M11 8 H33 V25 L28 30 H21 L16 35 V30 H11Z" fill="#9146FF"/><rect x="18" y="13" width="3" height="9" fill="#fff"/><rect x="26" y="13" width="3" height="9" fill="#fff"/></svg>twitch.tv/intheparkdaze</div>
+</div>
+<div class="card" id="media" aria-hidden="true">
+  <div class="pic" id="mPic"></div>
+  <div class="ban"><span class="lab" id="mLab">HYPE TRAIN</span><span class="who" id="mWho"></span></div>
 </div>
 <div id="dbg"></div>
 
@@ -166,7 +185,7 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
     if (running || !Q.length) return;
     running = true;
     var item = Q.shift();
-    (item.type === "cele" ? playCele(item) : item.type === "socials" ? playSocials(item) : playDriveReminder())
+    (item.type === "cele" ? playCele(item) : item.type === "socials" ? playSocials(item) : item.type === "media" ? playMedia(item) : playDriveReminder())
       .catch(function(){}).then(function(){ running = false; setTimeout(run, 1000); });
   }
 
@@ -213,6 +232,26 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
       var el = $("soc"); el.classList.remove("out"); void el.offsetWidth; el.classList.add("on");
       log("socials");
       return wait(10000).then(function(){ el.classList.remove("on"); el.classList.add("out"); return wait(400); }).then(function(){ el.classList.remove("out"); });
+    });
+  }
+
+  // ---------- 12/8 media moment (Hype Train) ----------
+  // Takes the shared slot for its few seconds too, so its sound never plays over an alert's.
+  function playMedia(item){
+    var m = item.m || {}, secs = Math.max(2, Math.min(15, +m.secs || 4)) * 1000;
+    return acquireSlot(secs).then(function(){
+      if (Date.now() - (m.at || Date.now()) > 10 * MIN){ log("media skipped (waited over 10 minutes): " + (m.name || "")); return; }
+      var el = $("media"), pic = $("mPic");
+      pic.innerHTML = "";
+      if (m.gif){ var img = new Image(); img.alt = ""; img.onerror = function(){ pic.innerHTML = '<div class="emo">\ud83d\ude82</div>'; };   // link broken: a chugging train emoji instead
+        img.src = m.gif + (m.gif.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(); pic.appendChild(img); }   // fresh copy: the gif starts from its first frame
+      else pic.innerHTML = '<div class="emo">\ud83d\ude82</div>';
+      $("mLab").textContent = m.label || (m.kind === "hype" ? "HYPE TRAIN" : "");
+      $("mWho").textContent = m.name ? (m.kind === "hype" ? "Conductor " + m.name : m.name) : "";
+      if (m.sound){ try { var a = new Audio(m.sound); a.volume = Math.max(0, Math.min(1, m.vol == null ? 0.8 : +m.vol)); a.play().catch(function(){}); } catch(e){} }
+      el.classList.remove("out"); void el.offsetWidth; el.classList.add("on");
+      log("media: " + (m.kind || "") + " " + (m.name || ""));
+      return wait(secs).then(function(){ el.classList.remove("on"); el.classList.add("out"); return wait(350); }).then(function(){ el.classList.remove("out"); pic.innerHTML = ""; });
     });
   }
 
@@ -275,10 +314,11 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
       .catch(function(){});
   }
   function poll(){
-    up([["GET","itpd_popups_ctl_2026"],["GET","itpd_popups_drive_req_2026"],["GET","itpd_drive_static_2026"],["GET","itpd_records_live_2026"],["GET","itpd_subs_live_2026"],["GET","itpd_scene_2026"]]).then(function(r){
-      var ctl = js(r[0]) || {}, req = js(r[1]), dst = js(r[2]), lv = js(r[3]), subs = js(r[4]), sc = js(r[5]);
+    up([["GET","itpd_popups_ctl_2026"],["GET","itpd_popups_drive_req_2026"],["GET","itpd_drive_static_2026"],["GET","itpd_records_live_2026"],["GET","itpd_subs_live_2026"],["GET","itpd_scene_2026"],["LPOP","itpd_media_queue_2026"]]).then(function(r){
+      var ctl = js(r[0]) || {}, req = js(r[1]), dst = js(r[2]), lv = js(r[3]), subs = js(r[4]), sc = js(r[5]), med = js(r[6]);
       G.paused = !!ctl.paused; G.pin = !!ctl.pin;
       G.scene = sc && Date.now() - (sc.at || 0) < 12 * 3600000 ? String(sc.scene || "") : "";
+      if (med && typeof med === "object") enqueue({ type:"media", m:med });         // 12/8: Hype Train and friends (after the scene check)
       // drive window data + "new total" trigger
       drive.show = !!(dst && dst.show); var g = dst && dst.gifts != null ? Number(dst.gifts) : null;
       if (seen.gifts !== null && g !== null && g !== seen.gifts) driveShow("new total", 20000);
@@ -317,6 +357,7 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
     setTimeout(function(){ G.scene = "Show/Ride"; log("test: ride scene on air"); celebrate("viewers", 150); }, 18000);
     setTimeout(function(){ G.scene = "Ingest"; log("test: back to walking"); }, 33000);
     setTimeout(function(){ driveShow("test", 20000); }, 4000);
+    setTimeout(function(){ enqueue({ type:"media", m:{ kind:"hype", name:"@Easy-e33", gif:H.get("gif") || "", secs:4, at:Date.now() } }); }, 10000);
     setInterval(dbg, 1000);
     return;
   }
