@@ -94,8 +94,10 @@ html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hi
   opacity:0;transform:translateX(40px) scale(.96);pointer-events:none;max-width:460px}
 #media.on{opacity:1;transform:none;transition:opacity .35s,transform .45s cubic-bezier(.2,.9,.3,1.2)}
 #media.out{opacity:0;transform:translateX(40px);transition:opacity .3s,transform .3s}
-#media .pic{background:#000;display:flex;align-items:center;justify-content:center;min-width:300px}
-#media .pic img{display:block;max-width:460px;max-height:280px;object-fit:contain}
+/* 12/8: the gif fills the whole picture area (scaled to the card's width; a very tall gif is trimmed top and bottom) */
+#media .pic{display:block;width:100%;min-width:320px;overflow:hidden;border-radius:12px 12px 0 0}
+#media .pic img{display:block;width:100%;height:auto;max-height:300px;object-fit:cover}
+#media .pic .emo{text-align:center}
 #media .pic .emo{font-size:140px;line-height:1.1;padding:10px 40px;animation:chug .5s ease-in-out infinite alternate}
 @keyframes chug{from{transform:translateX(-6px)}to{transform:translateX(6px)}}
 #media .ban{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 16px 12px}
