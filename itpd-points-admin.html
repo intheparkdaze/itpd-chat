@@ -101,7 +101,11 @@
         <textarea id="sExcl" rows="3" style="width:100%;margin-top:6px;font:inherit;padding:7px 9px;border-radius:9px;border:2px solid var(--line);background:transparent;color:var(--ink)" placeholder="@MrsDaze83"></textarea>
       </div>
       <div class="card">
-        <b>Member multipliers</b> <span class="small">First rule that matches wins. "Match" is looked for in the member/badge data of each chat message (see Checks for real samples). Separate several words with |.</span>
+        <b>Member multipliers from the credits list</b> <span class="small">Checked first. The member level comes from the credits editor (itpd-credits-roll.html?edit=1), so keep it current with "Bulk update from YouTube members list".</span>
+        <div class="grid" style="margin-top:8px" id="rosterGrid"></div>
+      </div>
+      <div class="card">
+        <b>Backup: badge rules</b> <span class="small">Only for members who aren't on the credits list yet. First rule that matches wins. "Match" is looked for in the member/badge data of each chat message (see Checks for real samples). Separate several words with |.</span>
         <div class="wrap" style="margin-top:8px"><table id="multTbl"><thead><tr><th>Platform</th><th>Match</th><th>×</th><th>Shown as</th><th></th></tr></thead><tbody></tbody></table></div>
         <button class="btn" id="multAdd" style="margin-top:8px">+ Add a rule</button>
       </div>
@@ -139,6 +143,8 @@
     ["guessBest", "Closest wait-time guess"], ["guessNear", "Close guess"], ["guessNearMin", "Close = within (minutes)"],
     ["first", "First visit ever"], ["kind", "Mod kindness award"], ["kindPerMod", "Kindness awards per mod per stream"]
   ];
+  const ROSTER_DEF = { insider: 1.5, supporter: 1.25, t1: 1.25, prime: 1.25, t2: 1.5, t3: 1.5 };
+  const ROSTER_LABELS = [["insider", "YouTube Daze Insider"], ["supporter", "YouTube Daze Supporter"], ["t1", "Twitch Tier 1"], ["prime", "Twitch Prime"], ["t2", "Twitch Tier 2"], ["t3", "Twitch Tier 3"]];
   const DEF = { v: 1, on: true, public: false, pageUrl: "",
     earn: { show: 50, chat10: 10, chatMaxMin: 180, dazeword: 25, icon: 25, streakStep: 10, streakMax: 100, guessBest: 100, guessNear: 25, guessNearMin: 3, first: 100, kind: 25, kindPerMod: 3 },
     mult: [ { plat: "youtube", match: "insider", x: 1.5, lv: "Daze Insider" }, { plat: "youtube", match: "supporter", x: 1.25, lv: "Daze Supporter" },
@@ -269,6 +275,8 @@
     $("sExcl").value = (cfg.exclude || []).map(k => k.indexOf("twitch:") === 0 ? k : "@" + k.replace(/^youtube:/, "")).join("\n");
     $("sOn").checked = cfg.on !== false; $("sPub").checked = cfg.public === true; $("sUrl").value = cfg.pageUrl || "";
     $("earnGrid").innerHTML = EARN.map(e => '<label><span>' + e[1] + '</span><input type="number" min="0" step="1" data-e="' + e[0] + '" value="' + (+cfg.earn[e[0]] || 0) + '"></label>').join("");
+    cfg.roster = Object.assign({}, ROSTER_DEF, cfg.roster || {});
+    $("rosterGrid").innerHTML = ROSTER_LABELS.map(r => '<label><span>' + r[1] + '</span><input type="number" min="1" max="3" step="0.05" data-r="' + r[0] + '" value="' + (+cfg.roster[r[0]] || 1) + '"></label>').join("");
     paintMult();
   }
   function paintMult() {
@@ -282,6 +290,7 @@
   $("multAdd").addEventListener("click", () => { cfg.mult.push({ plat: "youtube", match: "", x: 1.25, lv: "" }); paintMult(); });
   $("sSave").addEventListener("click", async () => {
     document.querySelectorAll("#earnGrid [data-e]").forEach(i => { cfg.earn[i.dataset.e] = Math.max(0, Math.round(+i.value || 0)); });
+    document.querySelectorAll("#rosterGrid [data-r]").forEach(i => { cfg.roster[i.dataset.r] = Math.max(1, Math.min(3, +i.value || 1)); });
     for (const r of cfg.mult) { try { new RegExp(r.match, "i"); } catch (e) { $("sMsg").className = "msg bad"; $("sMsg").textContent = 'The match "' + r.match + '" isn’t valid.'; return; } }
     cfg.mult = cfg.mult.filter(r => String(r.match || "").trim());
     cfg.on = $("sOn").checked; cfg.public = $("sPub").checked; cfg.pageUrl = $("sUrl").value.trim();
@@ -293,7 +302,7 @@
     try {
       // keep anything saved since (rewards, phase 2) and change only what this tab edits
       const [c] = await pipe([["GET", CFG]]); const cur = J(c) || {};
-      const next = Object.assign({}, cur, { v: 1, on: cfg.on, public: cfg.public, pageUrl: cfg.pageUrl, earn: cfg.earn, mult: cfg.mult, exclude: excl, at: Date.now() });
+      const next = Object.assign({}, cur, { v: 1, on: cfg.on, public: cfg.public, pageUrl: cfg.pageUrl, earn: cfg.earn, mult: cfg.mult, roster: cfg.roster, exclude: excl, at: Date.now() });
       if (!Array.isArray(next.rewards)) next.rewards = [];
       const added = excl.filter(k => (cur.exclude || []).indexOf(k) < 0);
       const clear = []; added.forEach(k => { clear.push(["HDEL", "itpd_points_" + curMonth(), k], ["HDEL", STREAK, k]); });
